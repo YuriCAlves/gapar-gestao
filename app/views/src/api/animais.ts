@@ -8,7 +8,8 @@ import type {
   RespostaAnimal,
   StatusAnimal,
 } from "../types";
-import { requisitar } from "./http";
+import type { ConflitoMicrochip, ResumoMicrochip } from "../types/contratos";
+import { ErroApi, requisitar } from "./http";
 
 export const ANIMAIS_POR_PAGINA = 12;
 
@@ -69,12 +70,11 @@ export async function alterarStatus(id: number, status: StatusAnimal): Promise<A
   return resposta.animal;
 }
 
-export async function atualizarVitrine(id: number, dados: AtualizacaoVitrine): Promise<Animal> {
-  const resposta = await requisitar<RespostaAnimal>(`/api/animais/${id}/vitrine`, {
+export async function atualizarVitrine(id: number, dados: AtualizacaoVitrine): Promise<RespostaAnimal> {
+  return requisitar<RespostaAnimal>(`/api/animais/${id}/vitrine`, {
     metodo: "PATCH",
     json: dados,
   });
-  return resposta.animal;
 }
 
 export async function enviarFoto(id: number, foto: File): Promise<string> {
@@ -90,4 +90,39 @@ export async function enviarFoto(id: number, foto: File): Promise<string> {
 /** Exclusiva da Administradora. O cadastro sai das listas, mas não é apagado do banco (RN03). */
 export async function excluirAnimal(id: number): Promise<void> {
   await requisitar<unknown>(`/api/animais/${id}`, { metodo: "DELETE" });
+}
+
+/** Busca rápida por microchip ISO 15 dígitos (CP-04, leitor USB HID). Devolve null em 404. */
+export async function buscarAnimalPorMicrochip(
+  numero: string,
+  sinal?: AbortSignal,
+): Promise<ResumoMicrochip | null> {
+  try {
+    const resposta = await requisitar<{ animal: ResumoMicrochip }>(
+      `/api/animais/microchip/${encodeURIComponent(numero)}`,
+      { sinal },
+    );
+    return resposta.animal;
+  } catch (causa) {
+    if (causa instanceof ErroApi && causa.status === 404) return null;
+    throw causa;
+  }
+}
+
+/** Extrai detalhes do conflito 409 de microchip repetido (RN21) para exibir o link da ficha existente. */
+export function extrairConflitoMicrochip(causa: unknown): ConflitoMicrochip | null {
+  if (!(causa instanceof ErroApi) || causa.status !== 409 || !causa.corpo) return null;
+  const animalId = causa.corpo.animal_id;
+  const animalNome = causa.corpo.animal_nome;
+  if (typeof animalId !== "number" || typeof animalNome !== "string") return null;
+  return {
+    erro: typeof causa.corpo.erro === "string" ? causa.corpo.erro : "Microchip já cadastrado",
+    codigo: 409,
+    mensagem:
+      typeof causa.corpo.mensagem === "string" && causa.corpo.mensagem.trim()
+        ? causa.corpo.mensagem
+        : `Este número já está no cadastro de ${animalNome}.`,
+    animal_id: animalId,
+    animal_nome: animalNome,
+  };
 }

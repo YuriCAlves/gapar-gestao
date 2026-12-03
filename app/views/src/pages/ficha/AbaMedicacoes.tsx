@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
+import { mensagemErroEstoque } from "../../api/estoque";
 import { textoDoErro } from "../../api/http";
 import { darBaixa, enderecoDosLembretes, listarPrescricoes, registrarPrescricao } from "../../api/saude";
 import { Botao, classesDoBotao } from "../../components/Botao";
@@ -7,8 +8,10 @@ import { CampoArea, CampoTexto } from "../../components/Campos";
 import { Dialogo } from "../../components/Dialogo";
 import { Aviso, Esqueleto, EstadoErro, EstadoVazio } from "../../components/Estados";
 import { IconeBaixar, IconeCerto, IconeFechar, IconeMais, IconeRemedio } from "../../components/Icones";
+import { SeletorLoteFefo } from "../../components/SeletorLoteFefo";
 import { Selo } from "../../components/Selos";
 import { useAvisos } from "../../contexts/AvisosContext";
+import { useFlags } from "../../contexts/FlagsContext";
 import { useCarregar } from "../../hooks/useCarregar";
 import type { Prescricao } from "../../types";
 import { formatarData, hojeISO, horaAtual } from "../../utils/datas";
@@ -19,9 +22,19 @@ import type { PropsDaAba } from "./tipos";
 export function AbaMedicacoes({ ficha, congelado }: PropsDaAba) {
   const { animal } = ficha;
   const { avisarSucesso, avisarErro } = useAvisos();
+  const { ativa } = useFlags();
+  const estoqueAtivo = ativa("estoque");
   const hoje = hojeISO();
   const lista = useCarregar((sinal) => listarPrescricoes(animal.id, sinal), [animal.id]);
   const [enviando, setEnviando] = useState<string | null>(null);
+
+  const [baixaPendente, setBaixaPendente] = useState<{ prescricao: Prescricao; horario: string } | null>(null);
+  const [baixaEstoque, setBaixaEstoque] = useState<{ loteId: number | null; quantidade: number }>({
+    loteId: null,
+    quantidade: 1,
+  });
+  const [erroBaixa, setErroBaixa] = useState<string | null>(null);
+  const [confirmandoBaixa, setConfirmandoBaixa] = useState(false);
 
   const [aberto, setAberto] = useState(false);
   const [form, setForm] = useState({ nome_medicamento: "", dosagem: "", data_inicio: hoje, data_fim: hoje, instrucoes: "" });
@@ -52,6 +65,50 @@ export function AbaMedicacoes({ ficha, congelado }: PropsDaAba) {
       avisarErro(`A dose não foi registrada. ${textoDoErro(causa)}`);
     } finally {
       setEnviando(null);
+    }
+  }
+
+  function aoTocarDose(p: Prescricao, horario: string) {
+    if (!estoqueAtivo) {
+      void baixar(p, horario);
+      return;
+    }
+    setBaixaPendente({ prescricao: p, horario });
+    setBaixaEstoque({ loteId: null, quantidade: 1 });
+    setErroBaixa(null);
+  }
+
+  function fecharDialogoBaixa() {
+    if (confirmandoBaixa) return;
+    setBaixaPendente(null);
+    setBaixaEstoque({ loteId: null, quantidade: 1 });
+    setErroBaixa(null);
+  }
+
+  async function confirmarBaixaComEstoque() {
+    if (!baixaPendente) return;
+    const { prescricao, horario } = baixaPendente;
+    setConfirmandoBaixa(true);
+    setErroBaixa(null);
+    try {
+      const opcoes =
+        baixaEstoque.loteId !== null
+          ? { lote_id: baixaEstoque.loteId, quantidade: baixaEstoque.quantidade || 1 }
+          : undefined;
+      const resposta = await darBaixa(prescricao.id, horario, opcoes);
+      avisarSucesso(resposta.ja_baixado ? `A dose das ${horario} já estava registrada.` : `Dose das ${horario} registrada.`);
+      lista.definirDados(
+        (atual) =>
+          atual?.map((x) =>
+            x.id === prescricao.id ? { ...x, logs_hoje: [...(x.logs_hoje ?? []), resposta.log] } : x,
+          ) ?? atual,
+      );
+      setBaixaPendente(null);
+      setBaixaEstoque({ loteId: null, quantidade: 1 });
+    } catch (causa) {
+      setErroBaixa(mensagemErroEstoque(causa));
+    } finally {
+      setConfirmandoBaixa(false);
     }
   }
 
@@ -159,7 +216,7 @@ export function AbaMedicacoes({ ficha, congelado }: PropsDaAba) {
                               ) : congelado ? (
                                 <p className="flex min-h-12 items-center rounded-xl bg-creme-100 px-3 font-bold">{h} · não registrada</p>
                               ) : (
-                                <Botao larguraTotal ocupado={enviando === `${p.id}-${h}`} onClick={() => void baixar(p, h)} icone={<IconeCerto />} aria-label={`Confirmar dose das ${h} de ${p.nome_medicamento}`}>
+                                <Botao larguraTotal ocupado={enviando === `${p.id}-${h}`} onClick={() => aoTocarDose(p, h)} icone={<IconeCerto />} aria-label={`Confirmar dose das ${h} de ${p.nome_medicamento}`}>
                                   Dose das {h}
                                 </Botao>
                               )}
@@ -268,6 +325,44 @@ export function AbaMedicacoes({ ficha, congelado }: PropsDaAba) {
             </Aviso>
           )}
         </form>
+      </Dialogo>
+
+      <Dialogo
+        aberto={baixaPendente !== null}
+        aoFechar={fecharDialogoBaixa}
+        titulo={baixaPendente ? `Confirmar dose das ${baixaPendente.horario}` : "Confirmar dose"}
+        rodape={
+          <>
+            <Botao variante="secundario" onClick={fecharDialogoBaixa} disabled={confirmandoBaixa}>
+              Cancelar
+            </Botao>
+            <Botao ocupado={confirmandoBaixa} icone={<IconeCerto />} onClick={() => void confirmarBaixaComEstoque()}>
+              Confirmar dose
+            </Botao>
+          </>
+        }
+      >
+        {baixaPendente && (
+          <div className="space-y-4">
+            <p className="rounded-xl bg-creme-100 px-3.5 py-2.5 text-tinta-900">
+              <strong>{baixaPendente.prescricao.nome_medicamento}</strong> · {baixaPendente.prescricao.dosagem}
+            </p>
+            <SeletorLoteFefo
+              loteId={baixaEstoque.loteId}
+              quantidade={baixaEstoque.quantidade}
+              desabilitado={confirmandoBaixa}
+              aoMudar={({ loteId, quantidade }) => {
+                setBaixaEstoque({ loteId, quantidade });
+                setErroBaixa(null);
+              }}
+            />
+            {erroBaixa && (
+              <Aviso tipo="perigo" anunciar>
+                {erroBaixa}
+              </Aviso>
+            )}
+          </div>
+        )}
       </Dialogo>
     </div>
   );

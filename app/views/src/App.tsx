@@ -17,6 +17,7 @@ import NaoEncontradaPage from "./pages/NaoEncontradaPage";
 const AnimalNovoPage = lazy(() => import("./pages/AnimalNovoPage"));
 const AnimalFichaPage = lazy(() => import("./pages/AnimalFichaPage"));
 const AdminPage = lazy(() => import("./pages/AdminPage"));
+const EstoquePage = lazy(() => import("./pages/EstoquePage"));
 const PrivacidadePage = lazy(() => import("./pages/publico/PrivacidadePage"));
 const EmBrevePublicoPage = lazy(() => import("./pages/publico/EmBrevePublicoPage"));
 const VitrinePage = lazy(() => import("./pages/publico/VitrinePage"));
@@ -161,6 +162,14 @@ export default function App() {
                 <Route path="/animais" element={<AnimaisPage />} />
                 <Route path="/animais/novo" element={<AnimalNovoPage />} />
                 <Route path="/animais/:id" element={<AnimalFichaPage />} />
+                <Route
+                  path="/estoque"
+                  element={
+                    <RotaComFlag flag="estoque">
+                      <EstoquePage />
+                    </RotaComFlag>
+                  }
+                />
                 <Route
                   path="/admin"
                   element={

@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { alterarStatus, atualizarAnimal, atualizarVitrine, enviarFoto, excluirAnimal } from "../../api/animais";
-import { textoDoErro } from "../../api/http";
+import {
+  alterarStatus,
+  atualizarAnimal,
+  atualizarVitrine,
+  enviarFoto,
+  excluirAnimal,
+  extrairConflitoMicrochip,
+} from "../../api/animais";
+import { ErroApi, textoDoErro } from "../../api/http";
 import { Botao, classesDoBotao } from "../../components/Botao";
 import { CampoArea, CampoSelecao, Interruptor } from "../../components/Campos";
 import { Confirmacao, Dialogo } from "../../components/Dialogo";
@@ -13,10 +20,12 @@ import { IconeCamera, IconeLapis, IconeLixeira } from "../../components/Icones";
 import { SeletorDeFoto } from "../../components/SeletorDeFoto";
 import { useAuth } from "../../contexts/AuthContext";
 import { useAvisos } from "../../contexts/AvisosContext";
-import { RequerFlag } from "../../contexts/FlagsContext";
+import { RequerFlag, useFlags } from "../../contexts/FlagsContext";
 import type { StatusAnimal } from "../../types";
+import type { ConflitoMicrochip } from "../../types/contratos";
 import { formatarData } from "../../utils/datas";
 import { enderecoDaFoto } from "../../utils/foto";
+import { formatarMicrochip } from "../../utils/microchip";
 import { rotuloDoStatus, statusDisponiveisParaTroca } from "../../utils/status";
 import type { PropsDaAba } from "./tipos";
 
@@ -34,6 +43,7 @@ const simNao = (v: boolean) => (v ? "Sim" : "Não");
 export function AbaDados({ ficha, congelado, aoAtualizar }: PropsDaAba) {
   const { animal } = ficha;
   const { ehAdministradora } = useAuth();
+  const { ativa } = useFlags();
   const { avisarSucesso, avisarErro } = useAvisos();
   const navegar = useNavigate();
 
@@ -42,6 +52,7 @@ export function AbaDados({ ficha, congelado, aoAtualizar }: PropsDaAba) {
   const [erros, setErros] = useState<ErrosDoAnimal>({});
   const [salvando, setSalvando] = useState(false);
   const [erroEdicao, setErroEdicao] = useState<string | null>(null);
+  const [conflitoMicrochip, setConflitoMicrochip] = useState<ConflitoMicrochip | null>(null);
 
   const [trocandoFoto, setTrocandoFoto] = useState(false);
   const [novaFoto, setNovaFoto] = useState<File | null>(null);
@@ -73,6 +84,7 @@ export function AbaDados({ ficha, congelado, aoAtualizar }: PropsDaAba) {
     setValores(valoresDoAnimal(animal));
     setErros({});
     setErroEdicao(null);
+    setConflitoMicrochip(null);
     setEditando(true);
   }
 
@@ -86,13 +98,19 @@ export function AbaDados({ ficha, congelado, aoAtualizar }: PropsDaAba) {
     }
     setSalvando(true);
     setErroEdicao(null);
+    setConflitoMicrochip(null);
     try {
       await atualizarAnimal(animal.id, dadosDoAnimal(valores));
       avisarSucesso("Dados atualizados.");
       setEditando(false);
       aoAtualizar();
     } catch (causa) {
-      setErroEdicao(textoDoErro(causa));
+      const conflito = extrairConflitoMicrochip(causa);
+      if (conflito) {
+        setConflitoMicrochip(conflito);
+      } else {
+        setErroEdicao(textoDoErro(causa));
+      }
     } finally {
       setSalvando(false);
     }
@@ -134,19 +152,41 @@ export function AbaDados({ ficha, congelado, aoAtualizar }: PropsDaAba) {
     setSalvandoVitrine(true);
     setErroVitrine(null);
     try {
-      const atualizado = await atualizarVitrine(animal.id, {
+      const resposta = await atualizarVitrine(animal.id, {
         publicar: disponivel ? publicar : false,
         descricao_publica: descricaoPublica.trim() || null,
         pausar_candidaturas: pausarCandidaturas,
       });
       avisarSucesso(
-        atualizado.is_publicado
-          ? `${animal.nome} está publicado na vitrine de adoção.`
-          : "Configurações da vitrine atualizadas.",
+        resposta.mensagem?.trim() ||
+          (resposta.animal.is_publicado
+            ? `${animal.nome} está publicado na vitrine de adoção.`
+            : "Configurações da vitrine atualizadas."),
       );
       aoAtualizar();
     } catch (causa) {
-      setErroVitrine(textoDoErro(causa));
+      if (causa instanceof ErroApi) {
+        if (causa.status === 422) {
+          const rotuloAtual = rotuloDoStatus(animal.status_operacional);
+          const mensagemServidor = causa.message
+            ? causa.message.split(animal.status_operacional).join(rotuloAtual)
+            : "";
+          setErroVitrine(
+            mensagemServidor ||
+              `Não é possível publicar enquanto a situação for "${rotuloAtual}". Só animais em "Disponível para adoção" podem aparecer na vitrine.`,
+          );
+        } else if (causa.status === 409) {
+          setErroVitrine(
+            causa.message || "Não foi possível gerar um endereço único agora. Tente salvar novamente.",
+          );
+        } else if (causa.status === 400) {
+          setErroVitrine(causa.message || "Confira os dados informados para a vitrine (máximo de 600 caracteres).");
+        } else {
+          setErroVitrine(textoDoErro(causa));
+        }
+      } else {
+        setErroVitrine(textoDoErro(causa));
+      }
     } finally {
       setSalvandoVitrine(false);
     }
@@ -287,7 +327,15 @@ export function AbaDados({ ficha, congelado, aoAtualizar }: PropsDaAba) {
           <Linha rotulo="Código ou coleira">{animal.codigo_identificador}</Linha>
           <Linha rotulo="Castrado">{simNao(animal.is_castrado)}</Linha>
           <Linha rotulo="Idoso">{simNao(animal.is_idoso)}</Linha>
-          <Linha rotulo="Microchip">{simNao(animal.is_microchipado)}</Linha>
+          <Linha rotulo="Microchip">
+            {ativa("microchip") && animal.numero_microchip ? (
+              <span className="font-mono font-bold text-tinta-900">
+                {formatarMicrochip(animal.numero_microchip)}
+              </span>
+            ) : (
+              simNao(animal.is_microchipado)
+            )}
+          </Linha>
           <Linha rotulo="Cuidados especiais">{animal.cuidados_especiais || "Nenhum"}</Linha>
         </dl>
       </section>
@@ -334,11 +382,27 @@ export function AbaDados({ ficha, congelado, aoAtualizar }: PropsDaAba) {
           <CamposDoAnimal
             valores={valores}
             erros={erros}
+            conflitoMicrochip={conflitoMicrochip}
             aoMudar={(campo, valor) => {
               setValores((v) => ({ ...v, [campo]: valor }));
               setErros((e) => ({ ...e, [campo]: undefined }));
+              if (campo === "numero_microchip" && conflitoMicrochip) setConflitoMicrochip(null);
             }}
           />
+          {conflitoMicrochip && (
+            <Aviso tipo="perigo" anunciar>
+              <p>
+                Este número já está no cadastro de <strong>{conflitoMicrochip.animal_nome}</strong>.{" "}
+                <Link
+                  to={`/animais/${conflitoMicrochip.animal_id}`}
+                  onClick={() => setEditando(false)}
+                  className="font-extrabold underline underline-offset-4"
+                >
+                  Abrir ficha de {conflitoMicrochip.animal_nome}
+                </Link>
+              </p>
+            </Aviso>
+          )}
           {erroEdicao && (
             <Aviso tipo="perigo" anunciar>
               {erroEdicao}

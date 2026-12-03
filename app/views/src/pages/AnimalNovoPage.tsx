@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { cadastrarAnimal } from "../api/animais";
+import { cadastrarAnimal, extrairConflitoMicrochip } from "../api/animais";
 import { textoDoErro } from "../api/http";
 import { Botao } from "../components/Botao";
 import { Aviso } from "../components/Estados";
@@ -10,6 +10,7 @@ import type { ErrosDoAnimal, ValoresDoAnimal } from "../components/FormularioAni
 import { IconeCerto, IconeVoltar } from "../components/Icones";
 import { SeletorDeFoto } from "../components/SeletorDeFoto";
 import { useAvisos } from "../contexts/AvisosContext";
+import type { ConflitoMicrochip } from "../types/contratos";
 import { formatarData, hojeISO } from "../utils/datas";
 
 export default function AnimalNovoPage() {
@@ -20,15 +21,18 @@ export default function AnimalNovoPage() {
   const [foto, setFoto] = useState<File | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [erroGeral, setErroGeral] = useState<string | null>(null);
+  const [conflitoMicrochip, setConflitoMicrochip] = useState<ConflitoMicrochip | null>(null);
 
   function mudar<K extends keyof ValoresDoAnimal>(campo: K, valor: ValoresDoAnimal[K]) {
     setValores((v) => ({ ...v, [campo]: valor }));
     if (erros[campo]) setErros((e) => ({ ...e, [campo]: undefined }));
+    if (campo === "numero_microchip" && conflitoMicrochip) setConflitoMicrochip(null);
   }
 
   async function salvar(evento: FormEvent) {
     evento.preventDefault();
     setErroGeral(null);
+    setConflitoMicrochip(null);
     const encontrados = validarAnimal(valores);
     setErros(encontrados);
     const primeiro = Object.keys(encontrados)[0];
@@ -42,7 +46,12 @@ export default function AnimalNovoPage() {
       avisarSucesso(`${animal.nome} foi cadastrado. Bem-vindo ao GAPAR!`);
       navegar(`/animais/${animal.id}`, { replace: true });
     } catch (causa) {
-      setErroGeral(textoDoErro(causa));
+      const conflito = extrairConflitoMicrochip(causa);
+      if (conflito) {
+        setConflitoMicrochip(conflito);
+      } else {
+        setErroGeral(textoDoErro(causa));
+      }
       setSalvando(false);
     }
   }
@@ -67,7 +76,26 @@ export default function AnimalNovoPage() {
           <SeletorDeFoto foto={foto} aoEscolher={setFoto} desabilitado={salvando} />
         </section>
 
-        <CamposDoAnimal valores={valores} erros={erros} aoMudar={mudar} />
+        <CamposDoAnimal
+          valores={valores}
+          erros={erros}
+          aoMudar={mudar}
+          conflitoMicrochip={conflitoMicrochip}
+        />
+
+        {conflitoMicrochip && (
+          <Aviso tipo="perigo" titulo="Microchip já cadastrado" anunciar>
+            <p>
+              Este número já está no cadastro de <strong>{conflitoMicrochip.animal_nome}</strong>.{" "}
+              <Link
+                to={`/animais/${conflitoMicrochip.animal_id}`}
+                className="font-extrabold underline underline-offset-4"
+              >
+                Abrir ficha de {conflitoMicrochip.animal_nome}
+              </Link>
+            </p>
+          </Aviso>
+        )}
 
         {erroGeral && (
           <Aviso tipo="perigo" titulo="O cadastro não foi salvo" anunciar>

@@ -1,4 +1,9 @@
 // Tipos que espelham o contrato da API Flask (métodos to_dict em app/models e respostas das rotas).
+import type {
+  AlertasEstoqueHoje,
+  IsolamentoAbertoResumo,
+  IsolamentoRegistro,
+} from "./contratos";
 
 export type Perfil = "Administradora" | "Voluntaria";
 
@@ -57,6 +62,7 @@ export interface Animal {
   motivo_resgate: string | null;
   is_castrado: boolean;
   is_microchipado: boolean;
+  numero_microchip?: string | null;
   is_idoso: boolean;
   cuidados_especiais: string | null;
   localizacao_baia: string | null;
@@ -68,6 +74,7 @@ export interface Animal {
   slug_publico?: string | null;
   descricao_publica?: string | null;
   pausar_candidaturas?: boolean;
+  isolamento_aberto?: IsolamentoAbertoResumo | null;
 }
 
 export interface FiltrosAnimais {
@@ -101,6 +108,7 @@ export interface DadosAnimal {
   motivo_resgate: string | null;
   is_castrado: boolean;
   is_microchipado: boolean;
+  numero_microchip?: string | null;
   is_idoso: boolean;
   cuidados_especiais: string | null;
   localizacao_baia: string | null;
@@ -142,6 +150,8 @@ export interface NovaVacina {
   data_aplicacao: string;
   data_reforco?: string;
   observacoes?: string;
+  lote_id?: number;
+  quantidade?: number;
 }
 
 export interface RegistroProntuario {
@@ -297,6 +307,8 @@ export interface PainelHoje {
   };
   medicacoes_hoje: MedicacaoDoDia[];
   vacinas_hoje: VacinaDoDia[];
+  estoque?: AlertasEstoqueHoje;
+  isolamentos?: (IsolamentoRegistro & { animal_nome: string })[];
 }
 
 // ---------------------------------------------------------------------------

@@ -1,5 +1,11 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { RequerFlag } from "../contexts/FlagsContext";
 import type { DadosAnimal, Porte, Sexo } from "../types";
+import type { ConflitoMicrochip } from "../types/contratos";
+import { limparMicrochip, mascararMicrochip, mensagemErroMicrochip } from "../utils/microchip";
 import { CampoArea, CampoTexto, GrupoDeOpcoes, Interruptor } from "./Campos";
+import { Aviso } from "./Estados";
 
 /** Valores do formulário como texto, do jeito que a pessoa digita. */
 export interface ValoresDoAnimal {
@@ -14,6 +20,7 @@ export interface ValoresDoAnimal {
   motivo_resgate: string;
   is_castrado: boolean;
   is_microchipado: boolean;
+  numero_microchip: string;
   is_idoso: boolean;
   temCuidados: boolean;
   cuidados_especiais: string;
@@ -35,6 +42,7 @@ export const VALORES_INICIAIS: ValoresDoAnimal = {
   motivo_resgate: "",
   is_castrado: false,
   is_microchipado: false,
+  numero_microchip: "",
   is_idoso: false,
   temCuidados: false,
   cuidados_especiais: "",
@@ -55,6 +63,7 @@ export function valoresDoAnimal(animal: DadosAnimal): ValoresDoAnimal {
     motivo_resgate: animal.motivo_resgate ?? "",
     is_castrado: animal.is_castrado,
     is_microchipado: animal.is_microchipado,
+    numero_microchip: limparMicrochip(animal.numero_microchip ?? ""),
     is_idoso: animal.is_idoso,
     temCuidados: Boolean(animal.cuidados_especiais?.trim()),
     cuidados_especiais: animal.cuidados_especiais ?? "",
@@ -73,6 +82,8 @@ export function validarAnimal(v: ValoresDoAnimal): ErrosDoAnimal {
     if (!Number.isFinite(peso) || peso <= 0) erros.peso_kg = "Informe o peso em quilos, por exemplo 12,5.";
     else if (peso > 120) erros.peso_kg = "Confira o peso: parece alto demais.";
   }
+  const erroChip = mensagemErroMicrochip(v.numero_microchip, false);
+  if (erroChip) erros.numero_microchip = erroChip;
   if (v.temCuidados && !v.cuidados_especiais.trim()) erros.cuidados_especiais = "Descreva os cuidados necessários.";
   return erros;
 }
@@ -81,6 +92,7 @@ const textoOuNulo = (texto: string) => (texto.trim() ? texto.trim() : null);
 
 /** Converte para o formato da API. Só chamar depois de validarAnimal sem erros. */
 export function dadosDoAnimal(v: ValoresDoAnimal): DadosAnimal {
+  const chip = limparMicrochip(v.numero_microchip);
   return {
     nome: v.nome.trim(),
     sexo: v.sexo as Sexo,
@@ -92,7 +104,8 @@ export function dadosDoAnimal(v: ValoresDoAnimal): DadosAnimal {
     local_resgate: textoOuNulo(v.local_resgate),
     motivo_resgate: textoOuNulo(v.motivo_resgate),
     is_castrado: v.is_castrado,
-    is_microchipado: v.is_microchipado,
+    is_microchipado: chip ? true : v.is_microchipado,
+    numero_microchip: chip || null,
     is_idoso: v.is_idoso,
     cuidados_especiais: v.temCuidados ? textoOuNulo(v.cuidados_especiais) : null,
     localizacao_baia: textoOuNulo(v.localizacao_baia),
@@ -104,10 +117,13 @@ interface PropsDoFormulario {
   valores: ValoresDoAnimal;
   erros: ErrosDoAnimal;
   aoMudar: <K extends keyof ValoresDoAnimal>(campo: K, valor: ValoresDoAnimal[K]) => void;
+  conflitoMicrochip?: ConflitoMicrochip | null;
 }
 
 /** Campos do cadastro do animal, na ordem do atendimento: o essencial primeiro. */
-export function CamposDoAnimal({ valores, erros, aoMudar }: PropsDoFormulario) {
+export function CamposDoAnimal({ valores, erros, aoMudar, conflitoMicrochip }: PropsDoFormulario) {
+  const [erroMicrochipBlur, setErroMicrochipBlur] = useState<string | null>(null);
+  const erroMicrochip = erros.numero_microchip || (valores.numero_microchip ? erroMicrochipBlur : null);
   return (
     <div className="space-y-6">
       <fieldset className="space-y-4 rounded-cartao bg-white p-4 shadow-cartao">
@@ -179,6 +195,42 @@ export function CamposDoAnimal({ valores, erros, aoMudar }: PropsDoFormulario) {
           <Interruptor rotulo="Castrado" dica="Já passou pela castração" marcado={valores.is_castrado} aoMudar={(v) => aoMudar("is_castrado", v)} />
           <Interruptor rotulo="Idoso" dica="Pode ser adotado normalmente" marcado={valores.is_idoso} aoMudar={(v) => aoMudar("is_idoso", v)} />
           <Interruptor rotulo="Tem microchip" marcado={valores.is_microchipado} aoMudar={(v) => aoMudar("is_microchipado", v)} />
+          <RequerFlag flag="microchip">
+            <div className="space-y-2 py-3">
+              <CampoTexto
+                rotulo="Número do microchip"
+                dica="Opcional. 15 números (padrão ISO), pode digitar, colar ou passar no leitor USB."
+                name="numero_microchip"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="000 000 000 000 000"
+                value={mascararMicrochip(valores.numero_microchip)}
+                onChange={(e) => {
+                  const limpo = limparMicrochip(e.target.value);
+                  setErroMicrochipBlur(null);
+                  aoMudar("numero_microchip", limpo);
+                  if (limpo.length === 15 && !valores.is_microchipado) {
+                    aoMudar("is_microchipado", true);
+                  }
+                }}
+                onBlur={() => setErroMicrochipBlur(mensagemErroMicrochip(valores.numero_microchip, false))}
+                erro={erroMicrochip}
+              />
+              {conflitoMicrochip && (
+                <Aviso tipo="perigo" anunciar>
+                  <p>
+                    Este número já está no cadastro de <strong>{conflitoMicrochip.animal_nome}</strong>.{" "}
+                    <Link
+                      to={`/animais/${conflitoMicrochip.animal_id}`}
+                      className="font-extrabold underline underline-offset-4"
+                    >
+                      Abrir ficha de {conflitoMicrochip.animal_nome}
+                    </Link>
+                  </p>
+                </Aviso>
+              )}
+            </div>
+          </RequerFlag>
           <Interruptor rotulo="Precisa de cuidados especiais" dica="Deficiência, doença crônica, dieta..." marcado={valores.temCuidados} aoMudar={(v) => aoMudar("temCuidados", v)} />
         </div>
         {valores.temCuidados && (

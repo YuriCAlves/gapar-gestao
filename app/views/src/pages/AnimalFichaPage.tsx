@@ -7,10 +7,12 @@ import { Botao } from "../components/Botao";
 import { Aviso, Esqueleto, EstadoErro } from "../components/Estados";
 import { FotoAnimal } from "../components/FotoAnimal";
 import { IconeQrCode, IconeVoltar } from "../components/Icones";
-import { IndicadoresDoAnimal, SeloDeStatus } from "../components/Selos";
-import { RequerFlag } from "../contexts/FlagsContext";
+import { IndicadoresDoAnimal, Selo, SeloDeStatus } from "../components/Selos";
+import { SeloIsolamento } from "../components/SeloIsolamento";
+import { RequerFlag, useFlags } from "../contexts/FlagsContext";
 import { useCarregar } from "../hooks/useCarregar";
 import { formatarData } from "../utils/datas";
+import { formatarMicrochip } from "../utils/microchip";
 import { AbaAdocao } from "./ficha/AbaAdocao";
 import { AbaDados } from "./ficha/AbaDados";
 import { AbaMedicacoes } from "./ficha/AbaMedicacoes";
@@ -18,6 +20,7 @@ import { AbaProntuario } from "./ficha/AbaProntuario";
 import { AbaSaude } from "./ficha/AbaSaude";
 
 const DialogoEtiquetaBaia = lazy(() => import("../components/DialogoEtiquetaBaia"));
+const PainelIsolamentoFicha = lazy(() => import("../components/PainelIsolamentoFicha"));
 
 type IdDaAba = "dados" | "saude" | "prontuario" | "medicacoes" | "adocao";
 const ABAS_VALIDAS: IdDaAba[] = ["dados", "saude", "prontuario", "medicacoes", "adocao"];
@@ -25,6 +28,7 @@ const ABAS_VALIDAS: IdDaAba[] = ["dados", "saude", "prontuario", "medicacoes", "
 export default function AnimalFichaPage() {
   const { id } = useParams();
   const animalId = Number(id);
+  const { ativa } = useFlags();
   const [parametros, setParametros] = useSearchParams();
   const pedida = parametros.get("aba") as IdDaAba | null;
   const aba: IdDaAba = pedida && ABAS_VALIDAS.includes(pedida) ? pedida : "dados";
@@ -84,8 +88,14 @@ export default function AnimalFichaPage() {
           <p className="text-tinta-700">
             {[animal.sexo, animal.porte, animal.idade_estimada].filter(Boolean).join(" · ")}
           </p>
-          <span>
+          <span className="flex flex-wrap items-center gap-1.5">
             <SeloDeStatus status={animal.status_operacional} />
+            <RequerFlag flag="isolamento">
+              <SeloIsolamento isolamento={animal.isolamento_aberto} />
+            </RequerFlag>
+            {ativa("microchip") && animal.numero_microchip && (
+              <Selo cor="ceu">Chip {formatarMicrochip(animal.numero_microchip)}</Selo>
+            )}
           </span>
           <IndicadoresDoAnimal animal={animal} />
           <p className="text-tinta-700">No GAPAR desde {formatarData(animal.data_entrada)}</p>
@@ -103,6 +113,18 @@ export default function AnimalFichaPage() {
           </RequerFlag>
         </div>
       </header>
+
+      <RequerFlag flag="isolamento">
+        <div className="mt-4">
+          <Suspense fallback={null}>
+            <PainelIsolamentoFicha
+              animal={animal}
+              congelado={congelado}
+              aoAtualizar={ficha.recarregar}
+            />
+          </Suspense>
+        </div>
+      </RequerFlag>
 
       {etiquetaAberta && (
         <Suspense fallback={null}>

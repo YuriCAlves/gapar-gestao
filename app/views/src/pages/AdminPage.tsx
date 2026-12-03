@@ -189,20 +189,24 @@ function NaoAptos() {
   const [busca, setBusca] = useState("");
   const cpfPronto = tipoBusca === "cpf" && cpfValido(busca) ? busca : "";
   const telefonePronto = tipoBusca === "telefone" && telefoneValido(busca) ? busca : "";
+  const chaveBusca = `${tipoBusca}:${cpfPronto || telefonePronto}`;
 
   const lista = useCarregar(
-    (sinal) => {
+    async (sinal) => {
       if (tipoBusca === "cpf") {
-        if (!cpfPronto) return Promise.resolve([]);
-        return listarNaoAptos({ cpf: cpfPronto }, sinal);
+        if (!cpfPronto) return { chave: chaveBusca, itens: [] };
+        const itens = await listarNaoAptos({ cpf: cpfPronto }, sinal);
+        return { chave: chaveBusca, itens };
       }
       if (tipoBusca === "telefone") {
-        if (!telefonePronto) return Promise.resolve([]);
-        return listarNaoAptos({ telefone: telefonePronto }, sinal);
+        if (!telefonePronto) return { chave: chaveBusca, itens: [] };
+        const itens = await listarNaoAptos({ telefone: telefonePronto }, sinal);
+        return { chave: chaveBusca, itens };
       }
-      return listarNaoAptos({}, sinal);
+      const itens = await listarNaoAptos({}, sinal);
+      return { chave: chaveBusca, itens };
     },
-    [tipoBusca, cpfPronto, telefonePronto],
+    [chaveBusca],
   );
   const [aberto, setAberto] = useState(false);
   const [form, setForm] = useState({ nome: "", cpf: "", telefone: "", motivo_impedimento: "" });
@@ -253,12 +257,14 @@ function NaoAptos() {
   }
 
   const termoNome = tipoBusca === "nome" ? busca.trim().toLowerCase() : "";
+  const itensLista = lista.dados?.chave === chaveBusca ? lista.dados.itens : [];
   const filtrados =
     tipoBusca === "nome"
-      ? (lista.dados ?? []).filter((p) => !termoNome || p.nome.toLowerCase().includes(termoNome))
-      : (lista.dados ?? []);
+      ? itensLista.filter((p) => !termoNome || p.nome.toLowerCase().includes(termoNome))
+      : itensLista;
   const aguardandoNumeroCompleto =
     (tipoBusca === "cpf" && !cpfPronto) || (tipoBusca === "telefone" && !telefonePronto);
+  const consultaPendente = lista.carregando || lista.dados?.chave !== chaveBusca;
   const temBuscaAtiva = Boolean(termoNome || cpfPronto || telefonePronto);
 
   return (
@@ -325,8 +331,10 @@ function NaoAptos() {
         <Aviso tipo="informacao">
           {tipoBusca === "cpf" ? "Digite o CPF completo para procurar." : "Digite o telefone completo com DDD para procurar."}
         </Aviso>
-      ) : lista.erro && !lista.dados ? (
+      ) : lista.erro && (tipoBusca !== "nome" || !lista.dados) ? (
         <EstadoErro mensagem={lista.erro} aoTentarDeNovo={lista.recarregar} />
+      ) : consultaPendente && (tipoBusca !== "nome" || !lista.dados) ? (
+        <Esqueleto className="h-40" />
       ) : !lista.dados ? (
         <Esqueleto className="h-40" />
       ) : filtrados.length === 0 ? (

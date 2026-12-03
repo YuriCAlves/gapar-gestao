@@ -68,7 +68,13 @@ export function FlagsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const controle = new AbortController();
-    carregarConfigPublicaComTimeout(obterConfigPublica, TIMEOUT_CONFIG_PUBLICA_MS, controle.signal)
+    const temporizador = globalThis.setTimeout(() => {
+      if (!controle.signal.aborted) {
+        setCarregando(false);
+      }
+    }, TIMEOUT_CONFIG_PUBLICA_MS);
+
+    obterConfigPublica(controle.signal)
       .then((recebida) => {
         if (controle.signal.aborted) return;
         setConfig(recebida);
@@ -78,8 +84,15 @@ export function FlagsProvider({ children }: { children: ReactNode }) {
         if (foiCancelada(causa) || controle.signal.aborted) return;
         setConfig(CONFIG_PUBLICA_FECHADA);
         setCarregando(false);
+      })
+      .finally(() => {
+        globalThis.clearTimeout(temporizador);
       });
-    return () => controle.abort();
+
+    return () => {
+      globalThis.clearTimeout(temporizador);
+      controle.abort();
+    };
   }, []);
 
   const valor = useMemo<ValorDasFlags>(

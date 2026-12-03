@@ -1,14 +1,16 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { textoDoErro } from "../../api/http";
+import { mensagemErroEstoque } from "../../api/estoque";
 import { registrarVacina } from "../../api/saude";
 import { Botao } from "../../components/Botao";
 import { CampoArea, CampoTexto } from "../../components/Campos";
 import { Dialogo } from "../../components/Dialogo";
 import { Aviso, EstadoVazio } from "../../components/Estados";
 import { IconeMais, IconeVacina } from "../../components/Icones";
+import { SeletorLoteFefo } from "../../components/SeletorLoteFefo";
 import { Selo } from "../../components/Selos";
 import { useAvisos } from "../../contexts/AvisosContext";
+import { RequerFlag } from "../../contexts/FlagsContext";
 import type { Vacina } from "../../types";
 import { formatarData, hojeISO, prazoRelativo } from "../../utils/datas";
 import type { PropsDaAba } from "./tipos";
@@ -25,6 +27,10 @@ export function AbaSaude({ ficha, congelado, aoAtualizar }: PropsDaAba) {
   const hoje = hojeISO();
   const [aberto, setAberto] = useState(false);
   const [form, setForm] = useState({ nome_vacina: "", lote: "", data_aplicacao: hoje, data_reforco: "", observacoes: "" });
+  const [baixaEstoque, setBaixaEstoque] = useState<{ loteId: number | null; quantidade: number }>({
+    loteId: null,
+    quantidade: 1,
+  });
   const [erros, setErros] = useState<Record<string, string>>({});
   const [erroGeral, setErroGeral] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
@@ -33,6 +39,13 @@ export function AbaSaude({ ficha, congelado, aoAtualizar }: PropsDaAba) {
     .map((v) => ({ vacina: v, situacao: situacaoDoReforco(v, hoje) }))
     .filter((r) => r.situacao !== null)
     .sort((a, b) => (a.vacina.data_reforco ?? "").localeCompare(b.vacina.data_reforco ?? ""));
+
+  function fecharDialogo() {
+    if (salvando) return;
+    setAberto(false);
+    setBaixaEstoque({ loteId: null, quantidade: 1 });
+    setErroGeral(null);
+  }
 
   async function salvar(evento: FormEvent) {
     evento.preventDefault();
@@ -53,13 +66,17 @@ export function AbaSaude({ ficha, congelado, aoAtualizar }: PropsDaAba) {
         lote: form.lote.trim() || undefined,
         data_reforco: form.data_reforco || undefined,
         observacoes: form.observacoes.trim() || undefined,
+        ...(baixaEstoque.loteId !== null
+          ? { lote_id: baixaEstoque.loteId, quantidade: baixaEstoque.quantidade || 1 }
+          : {}),
       });
       avisarSucesso("Vacina registrada no cartão.");
       setAberto(false);
       setForm({ nome_vacina: "", lote: "", data_aplicacao: hoje, data_reforco: "", observacoes: "" });
+      setBaixaEstoque({ loteId: null, quantidade: 1 });
       aoAtualizar();
     } catch (causa) {
-      setErroGeral(textoDoErro(causa));
+      setErroGeral(mensagemErroEstoque(causa));
     } finally {
       setSalvando(false);
     }
@@ -131,11 +148,11 @@ export function AbaSaude({ ficha, congelado, aoAtualizar }: PropsDaAba) {
 
       <Dialogo
         aberto={aberto}
-        aoFechar={() => !salvando && setAberto(false)}
+        aoFechar={fecharDialogo}
         titulo="Registrar vacina"
         rodape={
           <>
-            <Botao variante="secundario" onClick={() => setAberto(false)} disabled={salvando}>
+            <Botao variante="secundario" onClick={fecharDialogo} disabled={salvando}>
               Cancelar
             </Botao>
             <Botao type="submit" form="form-vacina" ocupado={salvando}>
@@ -146,6 +163,21 @@ export function AbaSaude({ ficha, congelado, aoAtualizar }: PropsDaAba) {
       >
         <form id="form-vacina" onSubmit={salvar} noValidate className="space-y-4">
           <CampoTexto rotulo="Vacina" obrigatorio value={form.nome_vacina} onChange={(e) => mudar("nome_vacina", e.target.value)} erro={erros.nome_vacina} placeholder="Ex.: V10, Antirrábica" />
+          <RequerFlag flag="estoque">
+            <SeletorLoteFefo
+              categoria="Vacina"
+              loteId={baixaEstoque.loteId}
+              quantidade={baixaEstoque.quantidade}
+              desabilitado={salvando}
+              aoMudar={({ loteId, quantidade, codigoLote }) => {
+                setBaixaEstoque({ loteId, quantidade });
+                setErroGeral(null);
+                if (codigoLote) {
+                  setForm((f) => (f.lote.trim() ? f : { ...f, lote: codigoLote }));
+                }
+              }}
+            />
+          </RequerFlag>
           <CampoTexto rotulo="Lote" value={form.lote} onChange={(e) => mudar("lote", e.target.value)} />
           <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
             <CampoTexto rotulo="Aplicada em" obrigatorio type="date" max={hoje} value={form.data_aplicacao} onChange={(e) => mudar("data_aplicacao", e.target.value)} erro={erros.data_aplicacao} />

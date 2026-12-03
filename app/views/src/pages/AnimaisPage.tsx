@@ -1,17 +1,42 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { listarAnimais } from "../api/animais";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { buscarAnimalPorMicrochip, listarAnimais } from "../api/animais";
 import { foiCancelada, textoDoErro } from "../api/http";
 import { Botao, classesDoBotao } from "../components/Botao";
 import { CampoSelecao } from "../components/Campos";
-import { Esqueleto, EstadoErro, EstadoVazio } from "../components/Estados";
+import { Aviso, Esqueleto, EstadoErro, EstadoVazio } from "../components/Estados";
 import { FotoAnimal } from "../components/FotoAnimal";
 import { IconeBusca, IconeFechar, IconeFiltro, IconeMais, IconePata } from "../components/Icones";
 import { IndicadoresDoAnimal, SeloDeStatus } from "../components/Selos";
+import { SeloIsolamento } from "../components/SeloIsolamento";
+import { useAvisos } from "../contexts/AvisosContext";
+import { RequerFlag, useFlags } from "../contexts/FlagsContext";
+import { useLeitorMicrochip } from "../hooks/useLeitorMicrochip";
 import type { Animal, FiltrosAnimais } from "../types";
 import { rotuloDoStatus, TODOS_OS_STATUS } from "../utils/status";
 
+const QuadroKanbanAnimais = lazy(() => import("../components/QuadroKanbanAnimais"));
+
 const ESPERA_DA_BUSCA_MS = 350;
+const CHAVE_VISAO_ANIMAIS = "gapar:visaoAnimais";
+
+type ModoVisaoAnimais = "lista" | "quadro";
+
+function lerVisaoSalva(): ModoVisaoAnimais {
+  try {
+    return localStorage.getItem(CHAVE_VISAO_ANIMAIS) === "quadro" ? "quadro" : "lista";
+  } catch {
+    return "lista";
+  }
+}
+
+function salvarVisao(visao: ModoVisaoAnimais): void {
+  try {
+    localStorage.setItem(CHAVE_VISAO_ANIMAIS, visao);
+  } catch {
+    // armazenamento indisponível
+  }
+}
 
 const CHAVES: (keyof FiltrosAnimais)[] = ["q", "status", "porte", "sexo", "castrado", "idoso", "cuidados"];
 
@@ -44,8 +69,11 @@ function CartaoDoAnimal({ animal }: { animal: Animal }) {
         <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:px-4 sm:pb-4">
           <p className="truncate text-lg font-extrabold text-tinta-900 group-hover:underline">{animal.nome}</p>
           <p className="text-tinta-700">{detalhes}</p>
-          <span>
+          <span className="flex flex-wrap items-center gap-1.5">
             <SeloDeStatus status={animal.status_operacional} curto />
+            <RequerFlag flag="isolamento">
+              <SeloIsolamento isolamento={animal.isolamento_aberto} />
+            </RequerFlag>
           </span>
           <IndicadoresDoAnimal animal={animal} />
         </div>
@@ -55,10 +83,16 @@ function CartaoDoAnimal({ animal }: { animal: Animal }) {
 }
 
 export default function AnimaisPage() {
+  const navegar = useNavigate();
+  const { ativa } = useFlags();
+  const { avisarErro } = useAvisos();
   const [parametros, setParametros] = useSearchParams();
   const filtros = filtrosDaUrl(parametros);
   const [textoBusca, setTextoBusca] = useState(filtros.q);
   const [mostrarFiltros, setMostrarFiltros] = useState(false);
+  const [visao, setVisao] = useState<ModoVisaoAnimais>(() => lerVisaoSalva());
+  const [avisoMicrochip, setAvisoMicrochip] = useState<string | null>(null);
+  const [buscandoMicrochip, setBuscandoMicrochip] = useState(false);
 
   const [animais, setAnimais] = useState<Animal[]>([]);
   const [consulta, setConsulta] = useState({ chave: "", pagina: 1 });
@@ -68,6 +102,57 @@ export default function AnimaisPage() {
   const [erro, setErro] = useState<string | null>(null);
   const [tentativa, setTentativa] = useState(0);
   const sentinela = useRef<HTMLDivElement>(null);
+
+  const flagMicrochip = ativa("microchip");
+  const flagIsolamento = ativa("isolamento");
+  const modoAtual: ModoVisaoAnimais = flagIsolamento ? visao : "lista";
+
+  function alterarVisao(nova: ModoVisaoAnimais) {
+    setVisao(nova);
+    salvarVisao(nova);
+  }
+
+  const aoLerMicrochip = useCallback(
+    async (codigo: string) => {
+      setBuscandoMicrochip(true);
+      setAvisoMicrochip(null);
+      setTextoBusca("");
+      try {
+        const encontrado = await buscarAnimalPorMicrochip(codigo);
+        if (encontrado) {
+          navegar(`/animais/${encontrado.id}`);
+          return;
+        }
+        setAvisoMicrochip("Nenhum animal com este microchip.");
+      } catch (causa) {
+        avisarErro(textoDoErro(causa));
+      } finally {
+        setBuscandoMicrochip(false);
+      }
+    },
+    [avisarErro, navegar],
+  );
+
+  const leitorMicrochip = useLeitorMicrochip({ aoLer: (codigo) => void aoLerMicrochip(codigo) });
+
+  useEffect(() => {
+    if (!flagMicrochip) return;
+    const aoTeclar = (evento: KeyboardEvent) => {
+      if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
+      const alvo = evento.target as HTMLElement | null;
+      const tag = alvo?.tagName;
+      if (tag === "TEXTAREA" || tag === "SELECT") return;
+      const disparou = leitorMicrochip.registrarTecla(evento.key);
+      if (disparou) {
+        evento.preventDefault();
+      }
+    };
+    window.addEventListener("keydown", aoTeclar);
+    return () => {
+      window.removeEventListener("keydown", aoTeclar);
+      leitorMicrochip.limpar();
+    };
+  }, [flagMicrochip, leitorMicrochip]);
 
   const chaveDosFiltros = CHAVES.map((c) => filtros[c]).join("|");
 
@@ -151,11 +236,57 @@ export default function AnimaisPage() {
             {carregando && pagina === 1 ? "Buscando..." : total === 1 ? "1 animal encontrado" : `${total} animais encontrados`}
           </p>
         </div>
-        <Link to="/animais/novo" className={classesDoBotao("primario", "compacto")}>
-          <IconeMais tamanho={20} />
-          Novo resgate
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <RequerFlag flag="isolamento">
+            <div
+              role="group"
+              aria-label="Modo de exibição"
+              className="inline-flex rounded-xl border-2 border-contorno bg-white p-0.5"
+            >
+              <button
+                type="button"
+                aria-pressed={modoAtual === "lista"}
+                onClick={() => alterarVisao("lista")}
+                className={`min-h-11 rounded-lg px-3 font-bold transition-colors ${
+                  modoAtual === "lista" ? "bg-mata-700 text-white" : "text-tinta-700 hover:bg-mata-50"
+                }`}
+              >
+                Lista
+              </button>
+              <button
+                type="button"
+                aria-pressed={modoAtual === "quadro"}
+                onClick={() => alterarVisao("quadro")}
+                className={`min-h-11 rounded-lg px-3 font-bold transition-colors ${
+                  modoAtual === "quadro" ? "bg-mata-700 text-white" : "text-tinta-700 hover:bg-mata-50"
+                }`}
+              >
+                Quadro
+              </button>
+            </div>
+          </RequerFlag>
+          <Link to="/animais/novo" className={classesDoBotao("primario", "compacto")}>
+            <IconeMais tamanho={20} />
+            Novo resgate
+          </Link>
+        </div>
       </div>
+
+      {buscandoMicrochip && (
+        <Aviso tipo="informacao" className="mb-3" anunciar>
+          Procurando animal pelo microchip...
+        </Aviso>
+      )}
+      {avisoMicrochip && (
+        <Aviso tipo="atencao" className="mb-3" anunciar>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{avisoMicrochip}</span>
+            <Botao variante="fantasma" tamanho="compacto" onClick={() => setAvisoMicrochip(null)}>
+              Fechar
+            </Botao>
+          </div>
+        </Aviso>
+      )}
 
       <div className="sticky top-[4.1rem] z-30 -mx-4 bg-creme-50/95 px-4 pt-1 pb-3 backdrop-blur">
         <div className="flex gap-2">
@@ -262,6 +393,17 @@ export default function AnimaisPage() {
         >
           {filtrosAtivos || filtros.q ? "Tente outro nome ou tire alguns filtros." : "Comece cadastrando o primeiro resgate."}
         </EstadoVazio>
+      ) : modoAtual === "quadro" ? (
+        <Suspense fallback={<Esqueleto className="h-96" />}>
+          <QuadroKanbanAnimais animais={animais} aoMudarLista={setAnimais} />
+          {temMais && (
+            <div className="mt-4 flex justify-center">
+              <Botao variante="secundario" ocupado={carregando} onClick={() => setPagina((p) => p + 1)}>
+                Carregar mais animais no quadro
+              </Botao>
+            </div>
+          )}
+        </Suspense>
       ) : (
         <>
           <ul className={`grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 ${carregando && pagina === 1 ? "opacity-60" : ""}`}>

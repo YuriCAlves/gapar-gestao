@@ -162,3 +162,69 @@
     display: none;
   }
 }
+
+/* Impressão A6 (105mm × 148mm) da placa de identificação da baia (C3) */
+@media print {
+  @page etiqueta {
+    size: A6 portrait;
+    margin: 6mm;
+  }
+
+  body:has(.area-impressao-etiqueta),
+  html:has(.area-impressao-etiqueta) {
+    margin: 0 !important;
+    padding: 0 !important;
+    height: 100% !important;
+    overflow: hidden !important;
+    background: #ffffff !important;
+  }
+
+  body:has(.area-impressao-etiqueta) * {
+    visibility: hidden !important;
+  }
+
+  body:has(.area-impressao-etiqueta) .area-impressao-etiqueta,
+  body:has(.area-impressao-etiqueta) .area-impressao-etiqueta * {
+    visibility: visible !important;
+  }
+
+  body:has(.area-impressao-etiqueta) dialog:has(.area-impressao-etiqueta) {
+    position: fixed !important;
+    inset: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  body:has(.area-impressao-etiqueta) dialog:has(.area-impressao-etiqueta)::backdrop {
+    display: none !important;
+  }
+
+  .area-impressao-etiqueta {
+    page: etiqueta;
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: 93mm !important;
+    margin: 0 auto !important;
+    padding: 4mm !important;
+    border: 1.5pt solid #1f5c3a !important;
+    border-radius: 4mm !important;
+    background: #ffffff !important;
+    color: #1f2a24 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+
+  .nao-imprimir {
+    display: none !important;
+  }
+}

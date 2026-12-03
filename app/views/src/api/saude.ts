@@ -47,11 +47,25 @@ export async function registrarPrescricao(animalId: number, dados: NovaPrescrica
 /**
  * Baixa de uma dose do dia (RF16). Se a dose já tinha sido baixada por outra pessoa, o servidor
  * responde com ja_baixado: true, o que também é sucesso.
+ * Quando a flag de estoque está ligada, pode informar opcionalmente o lote e a quantidade (CP-03).
  */
-export function darBaixa(prescricaoId: number, horarioPrevisto: string): Promise<RespostaBaixa> {
+export function darBaixa(
+  prescricaoId: number,
+  horarioPrevisto: string,
+  opcoes?: { lote_id?: number; quantidade?: number },
+): Promise<RespostaBaixa> {
+  const json: { horario_previsto: string; lote_id?: number; quantidade?: number } = {
+    horario_previsto: horarioPrevisto,
+  };
+  if (opcoes?.lote_id !== undefined) {
+    json.lote_id = opcoes.lote_id;
+    if (opcoes.quantidade !== undefined) {
+      json.quantidade = opcoes.quantidade;
+    }
+  }
   return requisitar<RespostaBaixa>(`/api/saude/medicacao/baixa/${prescricaoId}`, {
     metodo: "POST",
-    json: { horario_previsto: horarioPrevisto },
+    json,
   });
 }
 

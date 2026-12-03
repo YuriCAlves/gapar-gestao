@@ -158,6 +158,15 @@ function CampoMascarado({
 
   function aoColar(evento: ClipboardEvent<HTMLInputElement>) {
     colandoRef.current = true;
+    // Garante que o sinal nunca fique preso se o texto colado não alterar o valor do campo.
+    const limpar = () => {
+      colandoRef.current = false;
+    };
+    if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(limpar);
+    } else {
+      globalThis.setTimeout(limpar, 0);
+    }
     onPaste?.(evento);
   }
 
@@ -171,6 +180,9 @@ function CampoMascarado({
   }
 
   function aoTeclar(evento: KeyboardEvent<HTMLInputElement>) {
+    if (!evento.ctrlKey && !evento.metaKey) {
+      colandoRef.current = false;
+    }
     onKeyDown?.(evento);
     if (evento.defaultPrevented || evento.ctrlKey || evento.metaKey || evento.altKey) return;
     const el = evento.currentTarget;
