@@ -139,7 +139,7 @@ export default function HojePage() {
             ) : (
               <>
                 {pendentes.length === 0 && (
-                  <p className="mb-3 rounded-2xl bg-mata-50 px-4 py-3 font-bold text-mata-900">Todas as doses de hoje foram dadas. Obrigada!</p>
+                  <p className="mb-3 rounded-2xl bg-mata-50 px-4 py-3 font-bold text-mata-900">Todas as doses de hoje foram dadas. Bom trabalho!</p>
                 )}
                 <ul className="grid gap-3 md:grid-cols-2">
                   {pendentes.map((dose) => {

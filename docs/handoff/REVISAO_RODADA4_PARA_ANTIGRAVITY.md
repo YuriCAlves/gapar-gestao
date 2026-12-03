@@ -80,3 +80,54 @@
 Atualize o `docs/handoff/CP05-antigravity-para-claude.md` (seção "Rodada 4b") com:
 - o que foi corrigido;
 - `npm run build`, `npm test` e `python -m pytest -q`.
+
+---
+
+## Adendo de 03/12/2026: segunda revisão (gapar-frontend-ux) e correções da main
+
+A árvore revisada em 03/12 é a mesma da primeira revisão: a Rodada 4b ainda não foi feita. **Os 17 itens acima continuam abertos.** Também entraram na branch as correções do PR #6 da main (idade numérica, máscaras, perfis neutros). Por isso há itens novos.
+
+### Bloqueantes (conferidos de novo no código atual)
+- **B1. Microchip com a flag desligada impede editar o animal** (`FormularioAnimal.tsx:66` e `:107-108`). Se a flag `microchip` estiver desligada, ou se o `/api/public/config` falhar ou passar de 8 s (fail-closed), o formulário reenvia `numero_microchip`, e o servidor responde 400 "Microchip desativado".
+  - **Correção:**
+    - passar `ativa("microchip")` para `dadosDoAnimal`;
+    - com a flag desligada, omitir a chave e não forçar `is_microchipado`;
+    - de preferência, enviar o número só quando ele mudar.
+- **B2. Todo 422 vira "lote vencido"** (`api/estoque.ts:126-141`, usado em `AbaSaude.tsx:79` e `AbaMedicacoes.tsx:109`). Isso vale até com a flag `estoque` desligada: o 422 "Ficha congelada" (RN05) e o da RN09 aparecem como lote vencido.
+  - **Correção:**
+    - decidir pela chave `causa.erro`: `"Lote vencido"`, `"Saldo insuficiente"` e `"Lote duplicado"`;
+    - no resto, e sempre com a flag desligada, usar `textoDoErro`;
+    - atualizar o `estoque.test.ts:245`.
+
+### Novos itens
+18. **Conflito com uma ficha excluída mostra um link que dá 404** (`api/animais.ts:113-127`, `FormularioAnimal.tsx:219-231`, `AnimalNovoPage.tsx:86-98`, `AbaDados.tsx:392-405`). O `ConflitoMicrochip` agora traz `animal_excluido`. Quando ele for `true`, não mostre o link e mostre a `mensagem` do servidor.
+19. **O leitor USB envia o formulário** (`FormularioAnimal.tsx:200-218`). O leitor manda os 15 dígitos e depois `Enter`. Faça `onKeyDown` com `Enter` → `preventDefault()` e leve o foco para o próximo campo.
+20. **O lote anotado diverge do lote descontado** (`AbaSaude.tsx:175-176`). Ao trocar o lote no seletor, o texto "Lote" continua com o código antigo.
+    - **Correção:** sobrescrever o texto quando ele ainda for o código preenchido automaticamente, ou esconder o texto livre enquanto houver `lote_id`.
+    - **Junto:** renomear o texto livre para "Código do lote (anotação)", para não haver dois rótulos "Lote".
+21. **Data de início do isolamento no futuro** (`PainelIsolamentoFicha.tsx:412-425`): use `max={hojeISO()}`.
+22. **Mensagem errada para animal excluído** (`api/isolamentos.ts:84-86`): o 422 "Animal excluído" aparece como "Ficha congelada". Distinga os dois casos por `causa.erro`.
+23. **Quantidades com vírgula** (`EstoquePage.tsx:479`, `556` e `627`; `SeletorLoteFefo.tsx:250`). `type="number"` não aceita a vírgula pt-BR em vários teclados.
+    - **Correção:** use `type="text" inputMode="decimal"`, com uma máscara no estilo do `mascararPeso` de `utils/mascaras.ts`.
+    - **Junto (completa o item 4):** limitar a quantidade ao saldo do lote e trocar "Qtd." por "Quantidade".
+24. **Ergonomia em 360 px:**
+    - na ficha, o cartão de isolamento ocupa o topo, acima das abas, mesmo quando o animal não está isolado (`AnimalFichaPage.tsx:117-127`). Deixe mais compacto quando não houver isolamento;
+    - no Hoje, os itens do bloco Estoque devem abrir o item (`/estoque?item=id`).
+25. **Testes:** o handoff diz 519, mas o back já passou de 640. Atualize com o número real.
+
+### Correções da main que já estão na branch (PR #6): não desfazer
+- **Perfis neutros:**
+  - o código guardado continua `"Administradora"` / `"Voluntaria"`, mas a tela usa só `rotuloDoPerfil()` de `utils/perfis.ts` ("Administração" / "Voluntariado");
+  - textos novos não podem ter cargo com gênero fixo ("a administradora", "a voluntária", "Obrigada", "Bem-vinda").
+- **Idade:**
+  - `idade_estimada` em texto livre saiu do cadastro interno;
+  - o formulário usa `idade_valor` (inteiro), `idade_unidade` (`"anos"` / `"meses"`) e `idade_aproximada`;
+  - a API devolve `idade_meses`, `idade_valor`, `idade_unidade`, `idade_texto`, `idade_aproximada` e `data_nascimento_estimada`, e o filtro `faixa_etaria`;
+  - a vitrine pública continua recebendo `idade_estimada`, já como texto pronto ("3 anos (aprox.)").
+- **Máscaras:** `utils/mascaras.ts` ganhou `mascararPeso`, `mascararInteiro`, `limparNome`, `nomeTemNumero` e `exibirPeso`. Nomes de pessoa (adotante e lista sigilosa) não aceitam números.
+
+### Textos com gênero fixo da Rodada 4 para neutralizar
+- **`PainelIsolamentoFicha.tsx:499`:** "Liberado pela veterinária…" vira "Ex.: alta dada pela equipe veterinária após o tratamento".
+- **`PainelIsolamentoFicha.tsx:147`:** "{nome} foi colocado em isolamento." vira "{nome} agora está em isolamento." (o animal pode ser fêmea).
+- **`QuadroKanbanAnimais.tsx:106`:** "{nome} movido para…" vira "{nome} agora está em {situação}.".
+- **`AbaDados.tsx:163`:** "está publicado" vira "está na vitrine".

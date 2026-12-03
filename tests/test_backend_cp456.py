@@ -135,7 +135,7 @@ def test_auditoria_acoes_exclusiva_admin(vol_client):
 def test_todas_as_alteracoes_geram_auditoria(admin_client, app, tmp_path):
     app.config["UPLOAD_FOLDER"] = str(tmp_path)
     c = admin_client
-    aid = c.post("/api/animais", json={"nome": "Lua", "sexo": "Fêmea"}).get_json()["animal"]["id"]
+    aid = c.post("/api/animais", json={"nome": "Lua", "sexo": "Fêmea", "idade_valor": 2, "idade_unidade": "anos"}).get_json()["animal"]["id"]
     assert c.patch(f"/api/animais/{aid}", json={"pelagem": "Preta"}).status_code == 200
     assert c.patch(f"/api/animais/{aid}/status", json={"status_operacional": "em tratamento"}).status_code == 200
     vid = c.post(f"/api/saude/vacinas/{aid}", json={"nome_vacina": "V10"}).get_json()["vacina"]["id"]
@@ -275,7 +275,7 @@ def test_ultima_administradora_ativa_protegida(admin_client, app):
     with app.test_request_context("/"), patch("app.controllers.admin_controller.current_user", MagicMock(email="admin@gapar.org.br")):
         with pytest.raises(ApiError) as exc:
             _proteger_contra_trancamento(unica, False, "Administradora")
-    assert "ao menos uma Administradora" in exc.value.mensagem
+    assert "ao menos um acesso de Administração" in exc.value.mensagem
 
 
 def test_whitelist_perfil_invalido(admin_client):
@@ -365,7 +365,7 @@ def test_falha_no_supabase_vira_erro_json(vol_client, app, efeito):
 def test_cadastro_com_foto_no_supabase(vol_client, app):
     _supabase(app)
     with patch("app.services.storage.requests.post", return_value=MagicMock(status_code=200, text="")):
-        r = vol_client.post("/api/animais", data={"nome": "Nuvem", "sexo": "Fêmea", "foto": (_imagem((400, 400)), "n.png")},
+        r = vol_client.post("/api/animais", data={"nome": "Nuvem", "sexo": "Fêmea", "idade_valor": "3", "idade_unidade": "meses", "foto": (_imagem((400, 400)), "n.png")},
                             content_type="multipart/form-data")
     assert r.status_code == 201 and "/storage/v1/object/public/animais/" in r.get_json()["animal"]["foto_url"]
 

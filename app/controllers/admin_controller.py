@@ -10,8 +10,8 @@ from app.utils.decorators import admin_required
 from app.services import lista_sigilosa
 from app.services.audit import log_audit_event
 from app.utils.validation import (
-    ApiError, clean_text, get_payload, model_text, parse_bool, parse_cpf, parse_date, parse_email, parse_telefone,
-    require_choice,
+    ApiError, clean_text, column_length, get_payload, model_text, parse_bool, parse_cpf, parse_date, parse_email,
+    parse_nome_pessoa, parse_telefone, require_choice,
 )
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/api/admin")
@@ -37,16 +37,16 @@ def _proteger_contra_trancamento(entry, ficara_ativo, novo_perfil):
     email = entry.email.strip().lower()
     if email == _initial_admin_email() and (not ficara_ativo or novo_perfil != "Administradora"):
         raise ApiError("Operação não permitida", 422,
-                       "A administradora inicial do sistema não pode ser desativada nem perder o perfil (RN13).")
+                       "O acesso inicial da Administração não pode ser desativado nem perder o perfil (RN13).")
     if email == (current_user.email or "").strip().lower() and (not ficara_ativo or novo_perfil != "Administradora"):
         raise ApiError("Operação não permitida", 422,
-                       "Você não pode desativar nem rebaixar o seu próprio acesso. Peça a outra Administradora.")
+                       "Você não pode desativar nem rebaixar o seu próprio acesso. Peça a outra pessoa da Administração.")
     if perde_admin:
         outras = Whitelist.query.filter(Whitelist.id != entry.id, Whitelist.role == "Administradora",
                                         Whitelist.is_active.is_(True)).count()
         if outras == 0:
             raise ApiError("Operação não permitida", 422,
-                           "É preciso manter ao menos uma Administradora ativa no sistema.")
+                           "É preciso manter ao menos um acesso de Administração ativo no sistema.")
 
 
 @admin_bp.route("/whitelist", methods=["GET", "POST"])
@@ -163,9 +163,10 @@ def alterar_whitelist(entry_id):
 
 
 def _dados_nao_apto(data, parcial=False):
+    """Correção 2: nome sem números; CPF (com dígito verificador) e telefone guardados só com dígitos."""
     campos = {}
     if not parcial or "nome" in data:
-        campos["nome"] = model_text(data, NonEligiblePerson, "nome", default="")
+        campos["nome"] = parse_nome_pessoa(data, "nome", max_len=column_length(NonEligiblePerson, "nome")) or ""
     if not parcial or "motivo_impedimento" in data:
         campos["motivo_impedimento"] = clean_text(data, "motivo_impedimento", default="")
     if any(v == "" for v in campos.values()):

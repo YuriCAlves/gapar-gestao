@@ -154,3 +154,24 @@ export function posicaoCursorNaMascara(textoMascarado: string, digitosAntesDoCur
   }
   return textoMascarado.length;
 }
+
+// --- Correções antes da extensão (PR #6): peso, inteiros e nome de pessoa ---------------------
+
+/** Peso em kg com até 3 dígitos inteiros e 1 casa decimal: "12,5". Aceita ponto ou vírgula. */
+export function mascararPeso(texto: string): string {
+  const limpo = texto.replace(/\./g, ",").replace(/[^\d,]/g, "");
+  const [inteiro, ...resto] = limpo.split(",");
+  const parteInteira = inteiro.replace(/^0+(?=\d)/, "").slice(0, 3);
+  if (resto.length === 0) return parteInteira;
+  return `${parteInteira || "0"},${resto.join("").slice(0, 1)}`;
+}
+
+/** Só dígitos, com limite de tamanho (idade e outros inteiros). */
+export const mascararInteiro = (texto: string, maximoDeDigitos = 2) => soDigitos(texto).slice(0, maximoDeDigitos);
+
+/** Nome de pessoa: sem números e sem espaços repetidos. */
+export const limparNome = (texto: string) => texto.trim().replace(/\s+/g, " ");
+export const nomeTemNumero = (texto: string) => /\d/.test(texto);
+
+export const exibirPeso = (peso: number | null | undefined) =>
+  peso === null || peso === undefined ? null : `${String(peso).replace(".", ",")} kg`;

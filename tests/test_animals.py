@@ -9,7 +9,9 @@ def test_cadastro_animal_em_acolhimento_rn01(vol_client):
         "sexo": "Fêmea",
         "porte": "Pequeno",
         "raca": "Vira-lata",
-        "is_castrado": True
+        "is_castrado": True,
+        "idade_valor": 8,
+        "idade_unidade": "meses",
     }
     resp = vol_client.post("/api/animais", json=payload)
     assert resp.status_code == 201

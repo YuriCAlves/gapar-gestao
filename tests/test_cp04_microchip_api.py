@@ -34,7 +34,7 @@ def _animal(nome="Rex", status="em acolhimento", chip=None, **extra):
 
 
 def _criar(client, **extra):
-    return client.post("/api/animais", json={"nome": "Bidu", "sexo": "Macho", **extra})
+    return client.post("/api/animais", json={"nome": "Bidu", "sexo": "Macho", "idade_valor": 2, "idade_unidade": "anos", **extra})
 
 
 # Flag desligada ----------------------------------------------------------------------------------

@@ -42,10 +42,20 @@ export type StatusAnimal =
 export type Sexo = "Macho" | "Fêmea";
 export type Porte = "Pequeno" | "Médio" | "Grande";
 
+export type UnidadeDeIdade = "anos" | "meses";
+
 export interface Animal {
   id: number;
   nome: string;
-  idade_estimada: string | null;
+  /** Idade atual em meses completos (a API calcula pela data de nascimento estimada). */
+  idade_meses: number | null;
+  /** Até 23 meses a idade vem em meses; a partir de 24, em anos. */
+  idade_valor: number | null;
+  idade_unidade: UnidadeDeIdade | null;
+  /** Pronto para mostrar: "8 meses", "3 anos". */
+  idade_texto: string | null;
+  idade_aproximada: boolean;
+  data_nascimento_estimada: string | null;
   sexo: Sexo;
   raca: string;
   porte: Porte;
@@ -78,6 +88,7 @@ export interface FiltrosAnimais {
   castrado: "" | "sim" | "nao";
   idoso: "" | "sim" | "nao";
   cuidados: "" | "sim" | "nao";
+  faixa_etaria: "" | "filhote" | "jovem" | "adulto" | "senior";
 }
 
 export interface PaginaAnimais {
@@ -93,7 +104,9 @@ export interface DadosAnimal {
   nome: string;
   sexo: Sexo;
   porte: Porte;
-  idade_estimada: string | null;
+  idade_valor: number;
+  idade_unidade: UnidadeDeIdade;
+  idade_aproximada: boolean;
   raca: string | null;
   pelagem: string | null;
   peso_kg: number | null;

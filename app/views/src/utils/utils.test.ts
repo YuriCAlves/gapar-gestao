@@ -5,6 +5,9 @@ import { calcularDimensoes, enderecoDaFoto } from "./foto";
 import { juntarHorarios, validarHorarios } from "./horarios";
 import { limparTextoDoServidor, mensagemDeErro, mensagemDeErroDeEntrada } from "./mensagens";
 import { podeReceberPrescricao, podeSerAdotado, statusDisponiveisParaTroca } from "./status";
+import { cpfValido, exibirCpf, exibirPeso, exibirTelefone, mascararCpf, mascararPeso, mascararTelefone, telefoneValido } from "./mascaras";
+import { erroDaIdade, textoDaIdade } from "./idade";
+import { rotuloDoPerfil } from "./perfis";
 
 describe("situação do animal", () => {
   it("nunca oferece 'adotado' na troca simples e nada para fichas congeladas", () => {
@@ -41,7 +44,7 @@ describe("mensagens", () => {
   it("traduz códigos de erro", () => {
     expect(mensagemDeErro(0, "")).toMatch(/internet/);
     expect(mensagemDeErro(401, "")).toMatch(/sessão/);
-    expect(mensagemDeErroDeEntrada("sem_acesso")).toMatch(/administradora/);
+    expect(mensagemDeErroDeEntrada("sem_acesso")).toMatch(/administração/);
     expect(mensagemDeErroDeEntrada(null)).toBeNull();
   });
 });
@@ -115,5 +118,65 @@ describe("contraste das cores", () => {
   ];
   it.each(pares)("%s passa de 4.5:1", (_, texto, fundo) => {
     expect(contraste(texto, fundo)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("máscaras (correção 2)", () => {
+  it("formata telefone enquanto se digita", () => {
+    expect(mascararTelefone("85")).toBe("(85");
+    expect(mascararTelefone("859999")).toBe("(85) 9999");
+    expect(mascararTelefone("8533334444")).toBe("(85) 3333-4444");
+    expect(mascararTelefone("85999998888")).toBe("(85) 99999-8888");
+    expect(mascararTelefone("85 99999-88889999")).toBe("(85) 99999-8888");
+  });
+  it("formata CPF", () => {
+    expect(mascararCpf("529")).toBe("529");
+    expect(mascararCpf("5299822")).toBe("529.982.2");
+    expect(mascararCpf("52998224725")).toBe("529.982.247-25");
+    expect(mascararCpf("529.982.247-2599")).toBe("529.982.247-25");
+  });
+  it("valida CPF pelo dígito verificador", () => {
+    expect(cpfValido("529.982.247-25")).toBe(true);
+    expect(cpfValido("529.982.247-24")).toBe(false);
+    expect(cpfValido("111.111.111-11")).toBe(false);
+  });
+  it("valida telefone com DDD", () => {
+    expect(telefoneValido("(85) 99999-8888")).toBe(true);
+    expect(telefoneValido("(85) 3333-4444")).toBe(true);
+    expect(telefoneValido("9999-8888")).toBe(false);
+    expect(telefoneValido("(85) 89999-8888")).toBe(false);
+  });
+  it("peso com uma casa decimal", () => {
+    expect(mascararPeso("12.5")).toBe("12,5");
+    expect(mascararPeso("12,55")).toBe("12,5");
+    expect(mascararPeso("1234")).toBe("123");
+    expect(mascararPeso(",5")).toBe("0,5");
+    expect(mascararPeso("abc7")).toBe("7");
+  });
+  it("mostra o que veio do banco formatado", () => {
+    expect(exibirTelefone("85999998888")).toBe("(85) 99999-8888");
+    expect(exibirCpf("52998224725")).toBe("529.982.247-25");
+    expect(exibirPeso(12.5)).toBe("12,5 kg");
+  });
+});
+
+describe("idade (correção 1)", () => {
+  it("valida número e unidade", () => {
+    expect(erroDaIdade("", "anos")).not.toBeNull();
+    expect(erroDaIdade("8", "meses")).toBeNull();
+    expect(erroDaIdade("24", "meses")).toMatch(/anos/);
+    expect(erroDaIdade("31", "anos")).not.toBeNull();
+    expect(erroDaIdade("30", "anos")).toBeNull();
+  });
+  it("mostra aproximada", () => {
+    expect(textoDaIdade({ idade_texto: "3 anos", idade_aproximada: true })).toBe("3 anos (aprox.)");
+    expect(textoDaIdade({ idade_texto: null })).toBeNull();
+  });
+});
+
+describe("perfis neutros (correção 3)", () => {
+  it("nunca mostra o cargo no feminino fixo", () => {
+    expect(rotuloDoPerfil("Administradora")).toBe("Administração");
+    expect(rotuloDoPerfil("Voluntaria")).toBe("Voluntariado");
   });
 });

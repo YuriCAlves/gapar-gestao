@@ -12,8 +12,9 @@ from app.utils.decorators import admin_required
 from app.utils.publico import flag_ativa, require_feature
 from app.utils.slug import gerar_slug_publico
 from app.services.saude import prescription_dict, vaccine_dicts
+from app.utils.idade import FAIXAS_ETARIAS, subtrair_meses
 from app.utils.validation import (
-    ApiError, clean_text, get_payload, model_text, parse_bool, parse_date, parse_float, require_choice,
+    ApiError, clean_text, get_payload, model_text, parse_bool, parse_date, parse_float, parse_idade, require_choice,
 )
 
 animals_bp = Blueprint("animals", __name__, url_prefix="/api/animais")
@@ -21,10 +22,30 @@ animals_bp = Blueprint("animals", __name__, url_prefix="/api/animais")
 RACA_PADRAO = "Sem Raça Definida (SRD)"
 
 # Textos opcionais do cadastro com tamanho limitado pela coluna
-CAMPOS_TEXTO_CURTO = ["idade_estimada", "pelagem", "local_resgate", "localizacao_baia", "codigo_identificador"]
+CAMPOS_TEXTO_CURTO = ["pelagem", "local_resgate", "localizacao_baia", "codigo_identificador"]
 # Textos opcionais sem limite de tamanho
 CAMPOS_TEXTO_LONGO = ["motivo_resgate", "cuidados_especiais"]
-CAMPOS_BOOLEANOS = ["is_castrado", "is_microchipado", "is_idoso"]
+CAMPOS_BOOLEANOS = ["is_castrado", "is_microchipado", "is_idoso", "idade_aproximada"]
+
+PESO_MAXIMO_KG = 120
+
+
+def _peso(valor):
+    """Correção 2: peso em kg, maior que zero, até 120 kg e com no máximo duas casas decimais."""
+    peso = parse_float(valor, "peso_kg", minimo=0, positivo=True)
+    if peso is None:
+        return None
+    if peso > PESO_MAXIMO_KG:
+        raise ApiError("Número inválido", 400, f"O campo 'peso_kg' aceita até {PESO_MAXIMO_KG} kg. Confira o valor.")
+    if round(peso, 2) != peso:
+        raise ApiError("Número inválido", 400, "O campo 'peso_kg' aceita no máximo duas casas decimais (ex.: 12,5).")
+    return peso
+
+
+def _nascimento(data):
+    """Correção 1: idade digitada (número inteiro + 'anos'/'meses') vira data de nascimento estimada."""
+    meses = parse_idade(data.get("idade_valor"), data.get("idade_unidade"))
+    return subtrair_meses(tempo.hoje(), meses)
 
 _SIM = ("true", "1", "sim")
 _NAO = ("false", "0", "nao", "não")
@@ -110,6 +131,7 @@ def list_animals():
     idoso_filter = request.args.get("idoso", "").strip().lower()
     cuidados_filter = request.args.get("cuidados_especiais", "").strip().lower()
     ativos_filter = request.args.get("ativos", "").strip().lower()
+    faixa_filter = request.args.get("faixa_etaria", "").strip().lower()
 
     query = Animal.query.filter_by(is_deleted=False)
 
@@ -158,6 +180,17 @@ def list_animals():
     elif ativos_filter in _NAO:
         query = query.filter(Animal.status_operacional.in_(status_finais))
 
+    # Correção 1: faixa etária calculada pela data de nascimento estimada
+    if faixa_filter:
+        require_choice(faixa_filter, "faixa_etaria", list(FAIXAS_ETARIAS))
+        minimo, maximo = FAIXAS_ETARIAS[faixa_filter]
+        hoje = tempo.hoje()
+        # idade >= mínimo  <=>  nascimento <= hoje - mínimo;  idade < máximo  <=>  nascimento > hoje - máximo
+        query = query.filter(Animal.data_nascimento_estimada.isnot(None),
+                             Animal.data_nascimento_estimada <= subtrair_meses(hoje, minimo))
+        if maximo is not None:
+            query = query.filter(Animal.data_nascimento_estimada > subtrair_meses(hoje, maximo))
+
     query = query.order_by(Animal.created_at.desc(), Animal.id.desc())
     pagination = query.paginate(page=page, per_page=per_page, error_out=False)
 
@@ -174,7 +207,8 @@ def list_animals():
             "castrado": castrado_filter,
             "idoso": idoso_filter,
             "cuidados_especiais": cuidados_filter,
-            "ativos": ativos_filter
+            "ativos": ativos_filter,
+            "faixa_etaria": faixa_filter,
         },
         # CP-05 (REQ-43): `isolamento_aberto` da página inteira numa consulta só (sem N+1)
         "animais": [animal.to_dict() for animal in carregar_isolamentos_abertos(pagination.items)]
@@ -198,7 +232,8 @@ def create_animal():
         raise ApiError("Dados incompletos", 400, "Nome e sexo são campos obrigatórios para o cadastro.")
     require_choice(sexo, "sexo", Animal.SEXOS)
     require_choice(porte, "porte", Animal.PORTES)
-    peso_val = parse_float(data.get("peso_kg"), "peso_kg", minimo=0, positivo=True)
+    peso_val = _peso(data.get("peso_kg"))
+    data_nascimento = _nascimento(data)
 
     campos = {campo: model_text(data, Animal, campo) for campo in CAMPOS_TEXTO_CURTO}
     campos.update({campo: clean_text(data, campo) for campo in CAMPOS_TEXTO_LONGO})
@@ -218,6 +253,7 @@ def create_animal():
         raca=raca,
         porte=porte,
         peso_kg=peso_val,
+        data_nascimento_estimada=data_nascimento,
         foto_url=foto_url,
         data_entrada=tempo.hoje(), # RN01
         status_operacional=Animal.STATUS_ACOLHIMENTO, # RN01
@@ -312,7 +348,15 @@ def update_animal(animal_id):
     if "raca" in data:
         novos["raca"] = model_text(data, Animal, "raca", default=RACA_PADRAO)
     if "peso_kg" in data:
-        novos["peso_kg"] = parse_float(data["peso_kg"], "peso_kg", minimo=0, positivo=True)
+        novos["peso_kg"] = _peso(data["peso_kg"])
+    if "idade_valor" in data or "idade_unidade" in data:
+        meses_novos = parse_idade(data.get("idade_valor"), data.get("idade_unidade"))
+        # Reenviar a idade que a tela mostra não "rejuvenesce" o animal: a data só muda se a idade mudou
+        atual = animal.idade_dict()
+        meses_mostrados = None if atual["idade_valor"] is None else (
+            atual["idade_valor"] * (12 if atual["idade_unidade"] == "anos" else 1))
+        if meses_novos != meses_mostrados:
+            novos["data_nascimento_estimada"] = subtrair_meses(tempo.hoje(), meses_novos)
 
     for campo in CAMPOS_TEXTO_CURTO:
         if campo in data:

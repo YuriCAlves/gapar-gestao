@@ -183,3 +183,46 @@ def parse_telefone(value, campo="telefone", obrigatorio=False):
     if not telefone_valido(so_digitos(texto)):
         raise ApiError("Telefone inválido", 400, "Informe o DDD e o número (10 ou 11 números).")
     return so_digitos(texto)
+
+
+_TEM_DIGITO = re.compile(r"\d")
+
+
+def parse_nome_pessoa(data, campo, max_len=None, obrigatorio=False):
+    """Nome de pessoa: sem dígitos e sem espaços repetidos."""
+    texto = clean_text(data, campo, max_len=max_len, obrigatorio=obrigatorio)
+    if texto is None:
+        return None
+    texto = " ".join(texto.split())
+    if _TEM_DIGITO.search(texto):
+        raise ApiError("Nome inválido", 400, f"O campo '{campo}' não pode ter números.")
+    return texto
+
+
+IDADE_UNIDADES = ("anos", "meses")
+IDADE_MAX_MESES = 23
+IDADE_MAX_ANOS = 30
+
+
+def parse_idade(valor, unidade, campo="idade_valor"):
+    """Correção 1: idade em número inteiro + unidade. Devolve a idade em meses.
+
+    Meses vão de 0 a 23 (a partir de 24, pedir em anos); anos vão de 0 a 30. Sem decimais nem texto.
+    """
+    if valor is None or isinstance(valor, (bool, dict, list)) or str(valor).strip() == "":
+        raise ApiError("Campo obrigatório", 400, "Informe a idade do animal (número e unidade).")
+    texto = str(valor).strip()
+    if not texto.isdigit():
+        raise ApiError("Idade inválida", 400, f"O campo '{campo}' aceita só números inteiros, sem vírgula nem texto.")
+    numero = int(texto)
+    unidade = (str(unidade).strip().lower() if unidade is not None else "")
+    if unidade not in IDADE_UNIDADES:
+        raise ApiError("Valor inválido", 400, "O campo 'idade_unidade' deve ser 'anos' ou 'meses'.",
+                       permitidos=list(IDADE_UNIDADES))
+    if unidade == "meses":
+        if numero > IDADE_MAX_MESES:
+            raise ApiError("Idade inválida", 400, "Em meses, a idade vai de 0 a 23. A partir de 24 meses, informe em anos.")
+        return numero
+    if numero > IDADE_MAX_ANOS:
+        raise ApiError("Idade inválida", 400, f"Em anos, a idade vai de 0 a {IDADE_MAX_ANOS}.")
+    return numero * 12
