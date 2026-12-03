@@ -7,6 +7,8 @@ import { Botao } from "../../components/Botao";
 import { CampoSelecao } from "../../components/Campos";
 import { Confirmacao, Dialogo } from "../../components/Dialogo";
 import { Aviso } from "../../components/Estados";
+import { textoDaIdade } from "../../utils/idade";
+import { exibirPeso } from "../../utils/mascaras";
 import { CamposDoAnimal, dadosDoAnimal, validarAnimal, valoresDoAnimal } from "../../components/FormularioAnimal";
 import type { ErrosDoAnimal, ValoresDoAnimal } from "../../components/FormularioAnimal";
 import { IconeCamera, IconeLapis, IconeLixeira } from "../../components/Icones";
@@ -179,10 +181,10 @@ export function AbaDados({ ficha, congelado, aoAtualizar }: PropsDaAba) {
         <dl className="divide-y divide-creme-200">
           <Linha rotulo="Sexo">{animal.sexo}</Linha>
           <Linha rotulo="Porte">{animal.porte}</Linha>
-          <Linha rotulo="Idade aproximada">{animal.idade_estimada}</Linha>
+          <Linha rotulo="Idade">{textoDaIdade(animal)}</Linha>
           <Linha rotulo="Raça">{animal.raca}</Linha>
           <Linha rotulo="Pelagem">{animal.pelagem}</Linha>
-          <Linha rotulo="Peso">{animal.peso_kg ? `${String(animal.peso_kg).replace(".", ",")} kg` : null}</Linha>
+          <Linha rotulo="Peso">{exibirPeso(animal.peso_kg)}</Linha>
           <Linha rotulo="Canil ou baia">{animal.localizacao_baia}</Linha>
           <Linha rotulo="Código ou coleira">{animal.codigo_identificador}</Linha>
           <Linha rotulo="Castrado">{simNao(animal.is_castrado)}</Linha>

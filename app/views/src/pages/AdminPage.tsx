@@ -25,10 +25,11 @@ import { useCarregar } from "../hooks/useCarregar";
 import type { Perfil, PessoaAutorizada } from "../types";
 import { formatarDataHora } from "../utils/datas";
 import { limparTextoDoServidor } from "../utils/mensagens";
+import { cpfValido, exibirCpf, exibirTelefone, limparNome, mascararCpf, mascararTelefone, nomeTemNumero, telefoneValido } from "../utils/mascaras";
+import { rotuloDoPerfil } from "../utils/perfis";
 
 type IdDaAba = "pessoas" | "nao-aptos" | "historico";
 
-const rotuloDoPerfil = (p: Perfil) => (p === "Administradora" ? "Administradora" : "Voluntária");
 
 // ---------------------------------------------------------------------------
 // Pessoas autorizadas
@@ -48,7 +49,7 @@ function PessoasAutorizadas() {
     evento.preventDefault();
     const valor = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor)) {
-      setErroEmail("Digite um e-mail válido, por exemplo maria@gmail.com.");
+      setErroEmail("Digite um e-mail válido, por exemplo nome@gmail.com.");
       return;
     }
     setAdicionando(true);
@@ -73,7 +74,7 @@ function PessoasAutorizadas() {
       if (alvo.acao === "perfil") {
         const novo: Perfil = alvo.pessoa.role === "Administradora" ? "Voluntaria" : "Administradora";
         await alterarPerfil(alvo.pessoa.id, novo);
-        avisarSucesso(`${alvo.pessoa.email} agora é ${rotuloDoPerfil(novo)}.`);
+        avisarSucesso(`${alvo.pessoa.email} agora tem o perfil ${rotuloDoPerfil(novo)}.`);
       } else {
         await definirAcesso(alvo.pessoa.id, alvo.acao === "ativar");
         avisarSucesso(alvo.acao === "ativar" ? `Acesso de ${alvo.pessoa.email} reativado.` : `Acesso de ${alvo.pessoa.email} desativado.`);
@@ -92,8 +93,8 @@ function PessoasAutorizadas() {
       <form onSubmit={adicionar} noValidate className="grid gap-3 rounded-cartao bg-white p-4 shadow-cartao sm:grid-cols-[1fr_auto_auto] sm:items-end">
         <CampoTexto rotulo="E-mail Google da pessoa" type="email" inputMode="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} erro={erroEmail} />
         <CampoSelecao rotulo="Perfil" value={perfil} onChange={(e) => setPerfil(e.target.value as Perfil)}>
-          <option value="Voluntaria">Voluntária</option>
-          <option value="Administradora">Administradora</option>
+          <option value="Voluntaria">{rotuloDoPerfil("Voluntaria")}</option>
+          <option value="Administradora">{rotuloDoPerfil("Administradora")}</option>
         </CampoSelecao>
         <Botao type="submit" ocupado={adicionando} icone={<IconeMais />} className={erroEmail ? "sm:mb-9" : ""}>
           Autorizar
@@ -118,16 +119,16 @@ function PessoasAutorizadas() {
                     <Selo cor={p.role === "Administradora" ? "barro" : "mata"}>{rotuloDoPerfil(p.role)}</Selo>
                     <Selo cor={p.is_active ? "ceu" : "pedra"}>{p.is_active ? "Acesso ativo" : "Acesso desativado"}</Selo>
                     {p.is_voce && <Selo cor="lilas">Você</Selo>}
-                    {p.is_admin_inicial && !p.is_voce && <Selo cor="lilas">Responsável principal</Selo>}
+                    {p.is_admin_inicial && !p.is_voce && <Selo cor="lilas">Acesso principal</Selo>}
                   </div>
                 </div>
                 {protegida ? (
-                  <p className="text-tinta-700 sm:max-w-48">{p.is_voce ? "Você não pode alterar o próprio acesso." : "O acesso da responsável principal não pode ser alterado."}</p>
+                  <p className="text-tinta-700 sm:max-w-48">{p.is_voce ? "Você não pode alterar o próprio acesso." : "O acesso principal da administração não pode ser alterado."}</p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
                     {p.is_active && (
                       <Botao variante="secundario" tamanho="compacto" onClick={() => setAlvo({ pessoa: p, acao: "perfil" })}>
-                        Tornar {p.role === "Administradora" ? "voluntária" : "administradora"}
+                        Mudar para {rotuloDoPerfil(p.role === "Administradora" ? "Voluntaria" : "Administradora")}
                       </Botao>
                     )}
                     {p.is_active ? (
@@ -160,8 +161,8 @@ function PessoasAutorizadas() {
         {alvo?.acao === "ativar" && <p>{alvo.pessoa.email} poderá entrar de novo com a conta Google.</p>}
         {alvo?.acao === "perfil" && (
           <p>
-            {alvo.pessoa.email} passará a ser{" "}
-            <strong>{alvo.pessoa.role === "Administradora" ? "Voluntária" : "Administradora"}</strong>
+            {alvo.pessoa.email} passará para o perfil{" "}
+            <strong>{rotuloDoPerfil(alvo.pessoa.role === "Administradora" ? "Voluntaria" : "Administradora")}</strong>
             {alvo.pessoa.role === "Administradora" ? " e deixará de ver esta área de gestão." : " e terá acesso a esta área de gestão, incluindo a lista sigilosa."}
           </p>
         )}
@@ -193,18 +194,17 @@ function NaoAptos() {
     evento.preventDefault();
     const novos: Record<string, string> = {};
     if (!form.nome.trim()) novos.nome = "Informe o nome completo.";
+    else if (nomeTemNumero(form.nome)) novos.nome = "O nome não pode ter números.";
     if (!form.motivo_impedimento.trim()) novos.motivo_impedimento = "Descreva o motivo.";
-    const cpf = form.cpf.replace(/\D/g, "");
-    if (cpf && cpf.length !== 11) novos.cpf = "O CPF tem 11 números.";
-    const tel = form.telefone.replace(/\D/g, "");
-    if (tel && tel.length < 8) novos.telefone = "Confira o telefone: faltam números.";
+    if (form.cpf.trim() && !cpfValido(form.cpf)) novos.cpf = "CPF inválido. Use o formato 000.000.000-00 e confira os números.";
+    if (form.telefone.trim() && !telefoneValido(form.telefone)) novos.telefone = "Use o formato (00) 00000-0000 ou (00) 0000-0000, com DDD.";
     setErros(novos);
     if (Object.keys(novos).length) return;
     setSalvando(true);
     setErroGeral(null);
     try {
       await cadastrarNaoApto({
-        nome: form.nome.trim(),
+        nome: limparNome(form.nome),
         motivo_impedimento: form.motivo_impedimento.trim(),
         cpf: form.cpf.trim() || undefined,
         telefone: form.telefone.trim() || undefined,
@@ -221,14 +221,19 @@ function NaoAptos() {
   }
 
   const termo = busca.trim().toLowerCase();
+  // CPF e telefone vêm do banco só com dígitos: a busca ignora a pontuação digitada
+  const digitosDoTermo = termo.replace(/\D/g, "");
   const filtrados = (lista.dados ?? []).filter(
-    (p) => !termo || p.nome.toLowerCase().includes(termo) || (p.cpf ?? "").includes(termo) || (p.telefone ?? "").includes(termo),
+    (p) =>
+      !termo ||
+      p.nome.toLowerCase().includes(termo) ||
+      (digitosDoTermo !== "" && ((p.cpf ?? "").replace(/\D/g, "").includes(digitosDoTermo) || (p.telefone ?? "").replace(/\D/g, "").includes(digitosDoTermo))),
   );
 
   return (
     <div className="space-y-4">
       <Aviso tipo="preservado" titulo="Informação sigilosa">
-        Só a administradora vê esta lista. Quando alguém daqui tenta adotar, o sistema bloqueia a adoção sem mostrar o motivo para a voluntária.
+        Só a administração vê esta lista. Quando alguém daqui tenta adotar, o sistema bloqueia a adoção sem mostrar o motivo para quem está registrando.
       </Aviso>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <CampoTexto className="flex-1" rotulo="Procurar na lista" type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome, CPF ou telefone" />
@@ -249,10 +254,10 @@ function NaoAptos() {
             <li key={p.id} className="rounded-2xl bg-white p-4 shadow-cartao">
               <p className="font-extrabold break-words text-tinta-900">{p.nome}</p>
               <p className="text-tinta-700">
-                {[p.cpf && `CPF ${p.cpf}`, p.telefone && `Tel. ${p.telefone}`].filter(Boolean).join(" · ") || "Sem CPF ou telefone"}
+                {[p.cpf && `CPF ${exibirCpf(p.cpf)}`, p.telefone && `Tel. ${exibirTelefone(p.telefone)}`].filter(Boolean).join(" · ") || "Sem CPF ou telefone"}
               </p>
               <p className="mt-1 break-words whitespace-pre-line">{p.motivo_impedimento}</p>
-              <p className="mt-1 text-tinta-700">Incluída em {formatarDataHora(p.created_at)}</p>
+              <p className="mt-1 text-tinta-700">Registro de {formatarDataHora(p.created_at)}</p>
             </li>
           ))}
         </ul>
@@ -276,8 +281,8 @@ function NaoAptos() {
         <form id="form-nao-apto" onSubmit={salvar} noValidate className="space-y-4">
           <CampoTexto rotulo="Nome completo" obrigatorio autoComplete="off" value={form.nome} onChange={(e) => mudar("nome", e.target.value)} erro={erros.nome} />
           <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
-            <CampoTexto rotulo="CPF" inputMode="numeric" autoComplete="off" value={form.cpf} onChange={(e) => mudar("cpf", e.target.value)} erro={erros.cpf} />
-            <CampoTexto rotulo="Telefone" type="tel" autoComplete="off" value={form.telefone} onChange={(e) => mudar("telefone", e.target.value)} erro={erros.telefone} />
+            <CampoTexto rotulo="CPF" inputMode="numeric" autoComplete="off" placeholder="000.000.000-00" maxLength={14} value={form.cpf} onChange={(e) => mudar("cpf", mascararCpf(e.target.value))} erro={erros.cpf} />
+            <CampoTexto rotulo="Telefone" type="tel" inputMode="tel" autoComplete="off" placeholder="(00) 00000-0000" maxLength={15} value={form.telefone} onChange={(e) => mudar("telefone", mascararTelefone(e.target.value))} erro={erros.telefone} />
           </div>
           <CampoArea rotulo="Motivo do impedimento" obrigatorio value={form.motivo_impedimento} onChange={(e) => mudar("motivo_impedimento", e.target.value)} erro={erros.motivo_impedimento} />
           <p className="text-tinta-700">CPF e telefone ajudam o sistema a reconhecer a pessoa mesmo com o nome escrito de outro jeito.</p>
@@ -333,7 +338,7 @@ const ROTULOS_DE_CADASTRO: Record<string, string> = {
   MedicationLog: "Dose",
   Adoption: "Adoção",
   Whitelist: "Pessoas autorizadas",
-  User: "Usuária",
+  User: "Acesso",
   NonEligiblePerson: "Lista sigilosa",
   Announcement: "Aviso",
 };
@@ -443,7 +448,7 @@ export default function AdminPage() {
   return (
     <div className="mx-auto max-w-4xl">
       <h1 className="text-2xl sm:text-3xl">Gestão</h1>
-      <p className="mt-0.5 mb-4 text-tinta-700">Área exclusiva da administradora.</p>
+      <p className="mt-0.5 mb-4 text-tinta-700">Área exclusiva da administração.</p>
       <Abas
         prefixo="admin"
         rotulo="Gestão"

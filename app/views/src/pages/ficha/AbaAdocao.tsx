@@ -9,6 +9,7 @@ import { Aviso } from "../../components/Estados";
 import { IconeCadeado, IconeCoracao } from "../../components/Icones";
 import { useAvisos } from "../../contexts/AvisosContext";
 import { formatarData, hojeISO } from "../../utils/datas";
+import { cpfValido, exibirCpf, exibirTelefone, limparNome, mascararCpf, mascararTelefone, nomeTemNumero, telefoneValido } from "../../utils/mascaras";
 import { podeSerAdotado, rotuloDoStatus } from "../../utils/status";
 import type { PropsDaAba } from "./tipos";
 
@@ -43,13 +44,13 @@ export function AbaAdocao({ ficha, aoAtualizar }: PropsDaAba) {
           <dt className="font-bold text-tinta-900">Adotante</dt>
           <dd className="break-words">{adocao.adotante_nome}</dd>
           <dt className="font-bold text-tinta-900">Telefone</dt>
-          <dd>{adocao.adotante_telefone}</dd>
+          <dd>{exibirTelefone(adocao.adotante_telefone)}</dd>
           <dt className="font-bold text-tinta-900">Data da adoção</dt>
           <dd>{formatarData(adocao.data_adocao)}</dd>
           {adocao.adotante_cpf && (
             <>
               <dt className="font-bold text-tinta-900">CPF</dt>
-              <dd>{adocao.adotante_cpf}</dd>
+              <dd>{exibirCpf(adocao.adotante_cpf)}</dd>
             </>
           )}
           {adocao.adotante_endereco && (
@@ -96,13 +97,12 @@ export function AbaAdocao({ ficha, aoAtualizar }: PropsDaAba) {
     evento.preventDefault();
     const novos: Record<string, string> = {};
     if (!form.adotante_nome.trim()) novos.adotante_nome = "Informe o nome de quem adota.";
-    const digitos = form.adotante_telefone.replace(/\D/g, "");
-    if (!digitos) novos.adotante_telefone = "Informe um telefone para contato.";
-    else if (digitos.length < 8) novos.adotante_telefone = "Confira o telefone: faltam números.";
+    else if (nomeTemNumero(form.adotante_nome)) novos.adotante_nome = "O nome não pode ter números.";
+    if (!form.adotante_telefone.trim()) novos.adotante_telefone = "Informe um telefone para contato.";
+    else if (!telefoneValido(form.adotante_telefone)) novos.adotante_telefone = "Use o formato (00) 00000-0000 ou (00) 0000-0000, com DDD.";
     if (!form.data_adocao) novos.data_adocao = "Informe a data da adoção.";
     else if (form.data_adocao > hoje) novos.data_adocao = "A data não pode ser no futuro.";
-    const cpf = form.adotante_cpf.replace(/\D/g, "");
-    if (cpf && cpf.length !== 11) novos.adotante_cpf = "O CPF tem 11 números.";
+    if (form.adotante_cpf.trim() && !cpfValido(form.adotante_cpf)) novos.adotante_cpf = "CPF inválido. Use o formato 000.000.000-00 e confira os números.";
     setErros(novos);
     setErroGeral(null);
     if (Object.keys(novos).length === 0) setConfirmando(true);
@@ -112,7 +112,7 @@ export function AbaAdocao({ ficha, aoAtualizar }: PropsDaAba) {
     setSalvando(true);
     try {
       await registrarAdocao(animal.id, {
-        adotante_nome: form.adotante_nome.trim(),
+        adotante_nome: limparNome(form.adotante_nome),
         adotante_telefone: form.adotante_telefone.trim(),
         data_adocao: form.data_adocao,
         adotante_cpf: form.adotante_cpf.trim() || undefined,
@@ -140,9 +140,9 @@ export function AbaAdocao({ ficha, aoAtualizar }: PropsDaAba) {
       </div>
       <CampoTexto rotulo="Nome de quem adota" obrigatorio autoComplete="off" value={form.adotante_nome} onChange={(e) => mudar("adotante_nome", e.target.value)} erro={erros.adotante_nome} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <CampoTexto rotulo="Telefone" obrigatorio type="tel" inputMode="tel" autoComplete="off" placeholder="(00) 00000-0000" value={form.adotante_telefone} onChange={(e) => mudar("adotante_telefone", e.target.value)} erro={erros.adotante_telefone} />
+        <CampoTexto rotulo="Telefone" obrigatorio type="tel" inputMode="tel" autoComplete="off" placeholder="(00) 00000-0000" value={form.adotante_telefone} onChange={(e) => mudar("adotante_telefone", mascararTelefone(e.target.value))} maxLength={15} erro={erros.adotante_telefone} />
         <CampoTexto rotulo="Data da adoção" obrigatorio type="date" max={hoje} value={form.data_adocao} onChange={(e) => mudar("data_adocao", e.target.value)} erro={erros.data_adocao} />
-        <CampoTexto rotulo="CPF" inputMode="numeric" autoComplete="off" placeholder="Opcional" value={form.adotante_cpf} onChange={(e) => mudar("adotante_cpf", e.target.value)} erro={erros.adotante_cpf} />
+        <CampoTexto rotulo="CPF" dica="Opcional" inputMode="numeric" autoComplete="off" placeholder="000.000.000-00" maxLength={14} value={form.adotante_cpf} onChange={(e) => mudar("adotante_cpf", mascararCpf(e.target.value))} erro={erros.adotante_cpf} />
         <CampoTexto rotulo="Endereço" autoComplete="off" placeholder="Opcional" value={form.adotante_endereco} onChange={(e) => mudar("adotante_endereco", e.target.value)} />
       </div>
       <CampoArea rotulo="Observações" rows={2} value={form.observacoes} onChange={(e) => mudar("observacoes", e.target.value)} />
@@ -165,7 +165,7 @@ export function AbaAdocao({ ficha, aoAtualizar }: PropsDaAba) {
         aoConfirmar={() => void registrar()}
       >
         <p>
-          <strong>{form.adotante_nome.trim()}</strong>, telefone {form.adotante_telefone.trim()}, em {formatarData(form.data_adocao)}.
+          <strong>{limparNome(form.adotante_nome)}</strong>, telefone {form.adotante_telefone.trim()}, em {formatarData(form.data_adocao)}.
         </p>
         <p>Depois de confirmar, isto não pode ser desfeito e a ficha de {animal.nome} não poderá mais ser alterada.</p>
       </Confirmacao>
@@ -179,9 +179,9 @@ export function AbaAdocao({ ficha, aoAtualizar }: PropsDaAba) {
         rodape={<Botao onClick={() => setBarrada(false)}>Entendi</Botao>}
       >
         <Aviso tipo="perigo">
-          Não é possível registrar a adoção de {animal.nome} para esta pessoa. Antes de continuar, fale com a administradora do GAPAR.
+          Não é possível registrar a adoção de {animal.nome} para esta pessoa. Antes de continuar, fale com a administração do GAPAR.
         </Aviso>
-        <p className="mt-3 text-tinta-700">Não combine a entrega do animal até a administradora orientar.</p>
+        <p className="mt-3 text-tinta-700">Não combine a entrega do animal até a administração orientar.</p>
       </Dialogo>
     </form>
   );

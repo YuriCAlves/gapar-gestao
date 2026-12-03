@@ -46,7 +46,7 @@ def create_aviso():
     if not conteudo:
         return jsonify({"erro": "conteudo obrigatorio", "mensagem": "Escreva o conteúdo do aviso."}), 400
     if tipo == "DIRETORIA" and not current_user.is_admin:
-        return jsonify({"erro": "Apenas administradora pode publicar comunicado da diretoria"}), 403
+        return jsonify({"erro": "Apenas a Administração pode publicar comunicado da diretoria"}), 403
 
     animal_id = parse_int(data.get("animal_id"), "animal_id", minimo=1)
     if animal_id is not None and not Animal.query.filter_by(id=animal_id, is_deleted=False).first():

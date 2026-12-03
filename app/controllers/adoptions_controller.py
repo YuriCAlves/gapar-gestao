@@ -6,7 +6,10 @@ from app.models.adoption import Adoption
 from app.models.blacklist import NonEligiblePerson
 from app.utils import tempo
 from app.services.audit import log_audit_event
-from app.utils.validation import ApiError, clean_text, get_payload, model_text, only_digits, parse_bool, parse_date
+from app.utils.validation import (
+    ApiError, clean_text, column_length, get_payload, model_text, only_digits, parse_bool, parse_cpf, parse_date,
+    parse_nome_pessoa, parse_telefone,
+)
 
 adoptions_bp = Blueprint("adoptions", __name__, url_prefix="/api/adocoes")
 
@@ -14,7 +17,7 @@ adoptions_bp = Blueprint("adoptions", __name__, url_prefix="/api/adocoes")
 def _motivo_de_bloqueio(nome, cpf, telefone):
     """RN15: confere o interessado contra a lista sigilosa. Devolve o motivo interno ou None.
 
-    O motivo vai apenas para a trilha de auditoria (visível só à Administradora), nunca para a resposta.
+    O motivo vai apenas para a trilha de auditoria (visível só à Administração), nunca para a resposta.
     """
     cpf_limpo = only_digits(cpf)
     tel_limpo = only_digits(telefone)
@@ -49,17 +52,19 @@ def register_adoption(animal_id):
 
     data = get_payload()
 
-    adotante_nome = model_text(data, Adoption, "adotante_nome", default="")
-    adotante_telefone = model_text(data, Adoption, "adotante_telefone", default="")
-    adotante_cpf = model_text(data, Adoption, "adotante_cpf", default="")
+    # Correção 2: o front aplica máscara, mas o back valida de novo e guarda telefone/CPF só com dígitos
+    adotante_nome = parse_nome_pessoa(data, "adotante_nome", max_len=column_length(Adoption, "adotante_nome")) or ""
     adotante_endereco = model_text(data, Adoption, "adotante_endereco", default="")
     observacoes = clean_text(data, "observacoes", default="")
     termo_fisico = parse_bool(data.get("termo_fisico_assinado")) or parse_bool(data.get("termo_assinado"))
 
     # Validação RN04: Exigência obrigatória de nome, telefone e data
+    adotante_telefone = clean_text(data, "adotante_telefone", default="")
     if not adotante_nome or not adotante_telefone:
         raise ApiError("Campos obrigatórios ausentes", 400,
                        "Nome e telefone/contato do adotante são estritamente obrigatórios (RN04).")
+    adotante_telefone = parse_telefone(adotante_telefone, "adotante_telefone")
+    adotante_cpf = parse_cpf(data.get("adotante_cpf"), "adotante_cpf") or ""
 
     hoje = tempo.hoje()
     data_adocao = parse_date(data.get("data_adocao"), "data_adocao", default=hoje)
@@ -76,7 +81,7 @@ def register_adoption(animal_id):
             detalhes=f"Tentativa de adoção do cão {animal.nome} bloqueada para '{adotante_nome}'. Motivo: {motivo_bloqueio} (RN15)"
         )
         raise ApiError("Adoção não autorizada", 422,
-                       "Não é possível prosseguir com o registro de adoção para este interessado. Por favor, verifique com a Administradora da ONG (RN15).")
+                       "Não é possível prosseguir com o registro de adoção para este interessado. Por favor, verifique com a Administração da ONG (RN15).")
 
     user_id = current_user.id if current_user.is_authenticated else None
 

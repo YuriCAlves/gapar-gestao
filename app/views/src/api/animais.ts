@@ -28,6 +28,7 @@ export function listarAnimais(
       castrado: filtros.castrado,
       idoso: filtros.idoso,
       cuidados_especiais: filtros.cuidados,
+      faixa_etaria: filtros.faixa_etaria,
     },
   });
 }

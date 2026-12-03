@@ -49,7 +49,7 @@ def admin_required(f):
         if current_user.role != "Administradora":
             return jsonify({
                 "error": "Acesso proibido",
-                "mensagem": "Este endpoint é de acesso exclusivo da Administradora (RN13)."
+                "mensagem": "Este endpoint é de acesso exclusivo da Administração (RN13)."
             }), 403
 
         return f(*args, **kwargs)

@@ -77,9 +77,9 @@ export default function LoginPage() {
   const erroGoogle = mensagemDeErroDeEntrada(parametros.get("erro"));
   const avisoSessao =
     avisoDeSessao === "revogada"
-      ? "Seu acesso foi desativado pela administradora. Se achar que é um engano, fale com ela."
+      ? "Seu acesso foi desativado pela administração. Se achar que é um engano, fale com a administração."
       : avisoDeSessao === "expirada"
-        ? "Sua sessão terminou. Entre de novo para continuar de onde parou. Se a entrada for recusada, seu acesso pode ter sido desativado: fale com a administradora."
+        ? "Sua sessão terminou. Entre de novo para continuar de onde parou. Se a entrada for recusada, seu acesso pode ter sido desativado: fale com a administração."
         : null;
 
   async function entrarTeste(evento: FormEvent) {
@@ -106,7 +106,7 @@ export default function LoginPage() {
 
       <div className="flex-1 rounded-t-3xl bg-creme-50 px-5 pt-7 pb-10 sm:w-full sm:max-w-md sm:flex-none sm:rounded-3xl sm:px-8">
         <h2 className="text-xl">Entrar</h2>
-        <p className="mt-1 mb-5">Use a conta Google que a administradora liberou para você.</p>
+        <p className="mt-1 mb-5">Use a conta Google que a administração liberou para você.</p>
 
         <div className="space-y-3">
           {saiuPorVontade && !erroGoogle && <Aviso tipo="sucesso">Você saiu do sistema. Até logo!</Aviso>}
@@ -142,7 +142,7 @@ export default function LoginPage() {
                     Entrar com Google
                   </Botao>
                   <p id="google-indisponivel" className="mt-2 text-tinta-700">
-                    A entrada com Google ainda não foi ativada neste sistema. Avise a administradora.
+                    A entrada com Google ainda não foi ativada neste sistema. Avise a administração.
                   </p>
                 </>
               )}
@@ -151,14 +151,14 @@ export default function LoginPage() {
                 <form onSubmit={entrarTeste} className="mt-8 rounded-2xl border-2 border-dashed border-barro-200 bg-white p-4">
                   <h3 className="text-lg">Entrada de teste</h3>
                   <p className="mt-1 mb-3 text-tinta-700">
-                    Disponível só no computador de desenvolvimento. Deixe o e-mail em branco para entrar como administradora.
+                    Disponível só no computador de desenvolvimento. Deixe o e-mail em branco para entrar com o perfil Administração.
                   </p>
                   <CampoTexto
                     rotulo="E-mail autorizado"
                     type="email"
                     autoComplete="email"
                     inputMode="email"
-                    placeholder="voluntaria1@gapar.org.br"
+                    placeholder="voluntariado1@gapar.org.br"
                     value={emailTeste}
                     onChange={(e) => setEmailTeste(e.target.value)}
                     erro={erroTeste}

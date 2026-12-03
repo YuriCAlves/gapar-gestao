@@ -67,7 +67,7 @@ def test_nao_ha_rotas_html(client):
 
 def test_rn01_ignora_status_e_data_enviados(vol_client):
     r = vol_client.post("/api/animais", json={
-        "nome": "Toto", "sexo": "Macho", "porte": "Grande",
+        "nome": "Toto", "sexo": "Macho", "porte": "Grande", "idade_valor": 5, "idade_unidade": "anos",
         "status_operacional": "disponível", "data_entrada": "2001-01-01"})
     assert r.status_code == 201
     a = r.get_json()["animal"]
@@ -119,7 +119,7 @@ def test_rn04_status_adotado_exige_registro_formal(vol_client, app):
 
 def test_rn04_adocao_so_de_disponivel_ou_lar_temporario(vol_client, app):
     a = _animal("em tratamento")
-    payload = {"adotante_nome": "Ana", "adotante_telefone": "4199"}
+    payload = {"adotante_nome": "Ana", "adotante_telefone": "4133334444"}
     assert vol_client.post(f"/api/adocoes/{a.id}", json=payload).status_code == 422
     a.status_operacional = "lar temporário"
     db.session.commit()
@@ -129,7 +129,7 @@ def test_rn04_adocao_so_de_disponivel_ou_lar_temporario(vol_client, app):
 def test_rn04_data_adocao_invalida_nao_e_ignorada(vol_client, app):
     a = _animal("disponível")
     r = vol_client.post(f"/api/adocoes/{a.id}", json={
-        "adotante_nome": "Ana", "adotante_telefone": "4199", "data_adocao": "31/12/2026"})
+        "adotante_nome": "Ana", "adotante_telefone": "4133334444", "data_adocao": "31/12/2026"})
     assert r.status_code == 400
 
 
@@ -222,12 +222,12 @@ def test_vacina_data_invalida(vol_client, app):
 # --- RN15: lista sigilosa ----------------------------------------------------
 
 @pytest.mark.parametrize("campo,valor", [
-    ("adotante_cpf", "999.888.777-66"), ("adotante_telefone", "(41) 99999-8888"), ("adotante_nome", "  marcio inapto ")])
+    ("adotante_cpf", "529.982.247-25"), ("adotante_telefone", "(41) 99999-8888"), ("adotante_nome", "  marcio inapto ")])
 def test_rn15_bloqueia_por_cpf_telefone_ou_nome(vol_client, app, campo, valor):
-    db.session.add(NonEligiblePerson(nome="Marcio Inapto", cpf="999.888.777-66",
+    db.session.add(NonEligiblePerson(nome="Marcio Inapto", cpf="529.982.247-25",
                                      telefone="41999998888", motivo_impedimento="Maus tratos"))
     a = _animal("disponível")
-    payload = {"adotante_nome": "Fulano", "adotante_telefone": "41000000000", "adotante_cpf": "000.000.000-00"}
+    payload = {"adotante_nome": "Fulano", "adotante_telefone": "41900000000", "adotante_cpf": "111.444.777-35"}
     payload[campo] = valor
     r = vol_client.post(f"/api/adocoes/{a.id}", json=payload)
     assert r.status_code == 422
@@ -273,7 +273,7 @@ def test_foto_que_nao_e_imagem_retorna_400(vol_client, app, tmp_path):
 
 def test_cadastro_com_foto_multipart(vol_client, app, tmp_path):
     app.config["UPLOAD_FOLDER"] = str(tmp_path)
-    r = vol_client.post("/api/animais", data={"nome": "Foto", "sexo": "Fêmea", "foto": (_imagem((800, 600)), "f.png")},
+    r = vol_client.post("/api/animais", data={"nome": "Foto", "sexo": "Fêmea", "idade_valor": "1", "idade_unidade": "anos", "foto": (_imagem((800, 600)), "f.png")},
                         content_type="multipart/form-data")
     assert r.status_code == 201 and r.get_json()["animal"]["foto_url"].startswith("/static/uploads/")
 
@@ -298,4 +298,4 @@ def test_lgpd_voluntaria_nao_ve_cpf_nem_endereco(app, vol_client, admin_client):
         assert "adotante_cpf" not in corpo and "adotante_endereco" not in corpo
         assert corpo["adotante_telefone"] == "41999990000"
     completo = como(admin_client, "get", f"/api/animais/{a.id}").get_json()["adocao"]
-    assert completo["adotante_cpf"] == "123.456.789-09" and completo["adotante_endereco"] == "Rua A, 1"
+    assert completo["adotante_cpf"] == "12345678909" and completo["adotante_endereco"] == "Rua A, 1"

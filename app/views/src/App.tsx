@@ -53,8 +53,8 @@ function RotaProtegida({ children, somenteAdministradora = false }: { children: 
   if (somenteAdministradora && !ehAdministradora) {
     return (
       <div className="mx-auto max-w-md py-10 text-center">
-        <h1 className="text-2xl">Área exclusiva da administradora</h1>
-        <p className="mt-2">Esta parte do sistema só pode ser aberta pela administradora da GAPAR.</p>
+        <h1 className="text-2xl">Área exclusiva da administração</h1>
+        <p className="mt-2">Esta parte do sistema só pode ser aberta por quem tem o perfil Administração na GAPAR.</p>
         <Botao className="mt-5" onClick={() => window.history.back()}>
           Voltar
         </Botao>

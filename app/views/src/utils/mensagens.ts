@@ -4,6 +4,14 @@
 
 const NOMES_DE_CAMPOS: Record<string, string> = {
   peso_kg: "peso",
+  idade_valor: "idade",
+  idade_unidade: "unidade da idade",
+  adotante_nome: "nome de quem adota",
+  adotante_telefone: "telefone",
+  adotante_cpf: "CPF",
+  cpf: "CPF",
+  telefone: "telefone",
+  nome: "nome",
   data_aplicacao: "data da aplicação",
   data_reforco: "data do reforço",
   data_evento: "data",
@@ -52,12 +60,12 @@ export function mensagemDeErro(status: number, erro: string, mensagem?: string):
   }
   if (status === 403) {
     if (erro === "Acesso revogado") {
-      return "Seu acesso foi desativado pela administradora.";
+      return "Seu acesso foi desativado pela administração.";
     }
     if (erro === "Acesso não autorizado") {
-      return "Este e-mail não está na lista de pessoas autorizadas. Peça a liberação à administradora.";
+      return "Este e-mail não está na lista de pessoas autorizadas. Peça a liberação à administração.";
     }
-    return "Esta área é exclusiva da administradora.";
+    return "Esta área é exclusiva da administração.";
   }
   if (status === 404) {
     return "Não encontramos o que você procurava. Pode ter sido removido.";
@@ -82,7 +90,7 @@ export function mensagemDeErroDeEntrada(codigo: string | null): string | null {
     case "google":
       return "Não conseguimos confirmar sua conta com o Google. Tente entrar de novo.";
     case "sem_acesso":
-      return "Este e-mail não tem permissão para usar o sistema, ou o acesso foi desativado. Fale com a administradora da GAPAR.";
+      return "Este e-mail não tem permissão para usar o sistema, ou o acesso foi desativado. Fale com a administração da GAPAR.";
     case "falha":
       return "Não foi possível concluir a entrada agora. Tente de novo em instantes.";
     default:

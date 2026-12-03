@@ -9,11 +9,12 @@ import { FotoAnimal } from "../components/FotoAnimal";
 import { IconeBusca, IconeFechar, IconeFiltro, IconeMais, IconePata } from "../components/Icones";
 import { IndicadoresDoAnimal, SeloDeStatus } from "../components/Selos";
 import type { Animal, FiltrosAnimais } from "../types";
+import { FAIXAS_ETARIAS, textoDaIdade } from "../utils/idade";
 import { rotuloDoStatus, TODOS_OS_STATUS } from "../utils/status";
 
 const ESPERA_DA_BUSCA_MS = 350;
 
-const CHAVES: (keyof FiltrosAnimais)[] = ["q", "status", "porte", "sexo", "castrado", "idoso", "cuidados"];
+const CHAVES: (keyof FiltrosAnimais)[] = ["q", "status", "porte", "sexo", "castrado", "idoso", "cuidados", "faixa_etaria"];
 
 function filtrosDaUrl(parametros: URLSearchParams): FiltrosAnimais {
   const ler = (chave: string) => parametros.get(chave) ?? "";
@@ -25,11 +26,12 @@ function filtrosDaUrl(parametros: URLSearchParams): FiltrosAnimais {
     castrado: ler("castrado") as FiltrosAnimais["castrado"],
     idoso: ler("idoso") as FiltrosAnimais["idoso"],
     cuidados: ler("cuidados") as FiltrosAnimais["cuidados"],
+    faixa_etaria: ler("faixa_etaria") as FiltrosAnimais["faixa_etaria"],
   };
 }
 
 function CartaoDoAnimal({ animal }: { animal: Animal }) {
-  const detalhes = [animal.sexo, animal.porte, animal.idade_estimada].filter(Boolean).join(" · ");
+  const detalhes = [animal.sexo, animal.porte, textoDaIdade(animal)].filter(Boolean).join(" · ");
   return (
     <li>
       <Link
@@ -190,7 +192,7 @@ export default function AnimaisPage() {
         </div>
 
         {mostrarFiltros && (
-          <div id="painel-filtros" className="mt-3 grid animate-entrar grid-cols-2 gap-3 rounded-cartao bg-white p-4 shadow-cartao sm:grid-cols-3 lg:grid-cols-6">
+          <div id="painel-filtros" className="mt-3 grid animate-entrar grid-cols-2 gap-3 rounded-cartao bg-white p-4 shadow-cartao sm:grid-cols-3 lg:grid-cols-4">
             <CampoSelecao rotulo="Situação" value={filtros.status} onChange={(e) => definirFiltro("status", e.target.value)} className="col-span-2 sm:col-span-1">
               <option value="">Todas</option>
               {TODOS_OS_STATUS.map((s) => (
@@ -215,6 +217,14 @@ export default function AnimaisPage() {
               <option value="sim">Sim</option>
               <option value="nao">Não</option>
             </CampoSelecao>
+            <CampoSelecao rotulo="Idade" value={filtros.faixa_etaria} onChange={(e) => definirFiltro("faixa_etaria", e.target.value)}>
+              <option value="">Todas</option>
+              {FAIXAS_ETARIAS.map((f) => (
+                <option key={f.valor} value={f.valor}>
+                  {f.rotulo}
+                </option>
+              ))}
+            </CampoSelecao>
             <CampoSelecao rotulo="Idoso" value={filtros.idoso} onChange={(e) => definirFiltro("idoso", e.target.value)}>
               <option value="">Tanto faz</option>
               <option value="sim">Sim</option>
@@ -226,7 +236,7 @@ export default function AnimaisPage() {
               <option value="nao">Não precisa</option>
             </CampoSelecao>
             {(filtrosAtivos > 0 || filtros.q) && (
-              <Botao variante="fantasma" onClick={limparFiltros} icone={<IconeFechar tamanho={20} />} className="col-span-2 sm:col-span-3 lg:col-span-6 justify-self-start">
+              <Botao variante="fantasma" onClick={limparFiltros} icone={<IconeFechar tamanho={20} />} className="col-span-2 sm:col-span-3 lg:col-span-4 justify-self-start">
                 Limpar busca e filtros
               </Botao>
             )}
