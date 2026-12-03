@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
+import { rotuloDoPerfil } from "../utils/perfis";
 import { Confirmacao } from "./Dialogo";
 import { IconeAdmin, IconeHoje, IconeMais, IconePata, IconeSair } from "./Icones";
 
@@ -9,10 +10,6 @@ interface ItemDeNavegacao {
   rotulo: string;
   icone: JSX.Element;
   fim?: boolean;
-}
-
-function rotuloDoPerfil(perfil: string): string {
-  return perfil === "Administradora" ? "Administradora" : "Voluntária";
 }
 
 function primeiroNome(nome: string | null, email: string): string {
