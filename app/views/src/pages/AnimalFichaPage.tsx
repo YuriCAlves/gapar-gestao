@@ -18,6 +18,7 @@ import { AbaDados } from "./ficha/AbaDados";
 import { AbaMedicacoes } from "./ficha/AbaMedicacoes";
 import { AbaProntuario } from "./ficha/AbaProntuario";
 import { AbaSaude } from "./ficha/AbaSaude";
+import { textoDaIdade } from "../utils/idade";
 
 const DialogoEtiquetaBaia = lazy(() => import("../components/DialogoEtiquetaBaia"));
 const PainelIsolamentoFicha = lazy(() => import("../components/PainelIsolamentoFicha"));
@@ -86,7 +87,7 @@ export default function AnimalFichaPage() {
         <div className="flex min-w-0 flex-col gap-1.5">
           <h1 className="text-2xl break-words sm:text-3xl">{animal.nome}</h1>
           <p className="text-tinta-700">
-            {[animal.sexo, animal.porte, animal.idade_estimada].filter(Boolean).join(" · ")}
+            {[animal.sexo, animal.porte, textoDaIdade(animal)].filter(Boolean).join(" · ")}
           </p>
           <span className="flex flex-wrap items-center gap-1.5">
             <SeloDeStatus status={animal.status_operacional} />

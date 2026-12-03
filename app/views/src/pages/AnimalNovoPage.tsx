@@ -43,7 +43,7 @@ export default function AnimalNovoPage() {
     setSalvando(true);
     try {
       const animal = await cadastrarAnimal(dadosDoAnimal(valores), foto);
-      avisarSucesso(`${animal.nome} foi cadastrado. Bem-vindo ao GAPAR!`);
+      avisarSucesso(`${animal.nome} foi cadastrado. Boas-vindas ao GAPAR!`);
       navegar(`/animais/${animal.id}`, { replace: true });
     } catch (causa) {
       const conflito = extrairConflitoMicrochip(causa);

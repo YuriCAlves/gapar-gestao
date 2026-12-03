@@ -8,6 +8,7 @@ from app.models.animal import Animal
 from app.models.health import Vaccination, Prescription, MedicalRecord, MedicationLog
 from app.models.adoption import Adoption
 from app.models.blacklist import NonEligiblePerson
+from app.utils.idade import subtrair_meses
 from app.models.announcement import Announcement
 
 # Só ASCII nas mensagens de progresso: o console do Windows (cp1252) não imprime "✓".
@@ -35,12 +36,12 @@ def create_admin():
         existing.role = "Administradora"
         existing.is_active = True
         db.session.commit()
-        click.echo(f"Administradora existente atualizada: {email}")
+        click.echo(f"Acesso de Administração atualizado: {email}")
         return
-    user = User(email=email, name="Administradora GAPAR", role="Administradora", is_active=True)
+    user = User(email=email, name="Administração GAPAR", role="Administradora", is_active=True)
     db.session.add(user)
     db.session.commit()
-    click.echo(f"Administradora mestre criada: {email}")
+    click.echo(f"Acesso de Administração criado: {email}")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -128,7 +129,7 @@ def seed_data():
     admin_email = current_app.config.get("INITIAL_ADMIN_EMAIL", "admin@gapar.org.br").strip().lower()
     admin = User.query.filter(db.func.lower(User.email) == admin_email).first()
     if not admin:
-        admin = User(email=admin_email, name="Administradora Mestre", role="Administradora", is_active=True)
+        admin = User(email=admin_email, name="Administração GAPAR", role="Administradora", is_active=True)
         db.session.add(admin)
 
     volun1_email = "voluntaria1@gapar.org.br"
@@ -163,14 +164,14 @@ def seed_data():
 
     # 3. Animais: um em cada status (RN02), idosos (RN07) e com cuidados especiais (RF08)
     rex = _animal(
-        "Rex", idade_estimada="2 anos", sexo="Macho", raca="Sem Raça Definida (SRD)", porte="Médio",
+        "Rex", data_nascimento_estimada=subtrair_meses(hoje, 24), idade_aproximada=True, sexo="Macho", raca="Sem Raça Definida (SRD)", porte="Médio",
         pelagem="Curta, marrom com branco", peso_kg=14.5, local_resgate="Bairro Boqueirão",
         data_entrada=hoje, motivo_resgate="Resgatado em situação de rua próximo a ponto de ônibus",
         is_castrado=True, localizacao_baia="Canil 01", codigo_identificador="#GP-2026-01",
         status_operacional=Animal.STATUS_ACOLHIMENTO,
     )
     luna = _animal(
-        "Luna", idade_estimada="9 anos", sexo="Fêmea", raca="Poodle Mix", porte="Pequeno",
+        "Luna", data_nascimento_estimada=subtrair_meses(hoje, 108), idade_aproximada=True, sexo="Fêmea", raca="Poodle Mix", porte="Pequeno",
         pelagem="Longa, branca", peso_kg=6.2, local_resgate="Centro da cidade", data_entrada=dias(-10),
         motivo_resgate="Entregue por tutor idoso sem condições de custear tratamento",
         is_microchipado=True, is_idoso=True, localizacao_baia="Gatil / Quarentena 02",
@@ -178,19 +179,19 @@ def seed_data():
         cuidados_especiais="Otite crônica em tratamento e alimentação sênior.",
     )
     thor = _animal(
-        "Thor", idade_estimada="4 anos", sexo="Macho", raca="Labrador Retrô", porte="Grande",
+        "Thor", data_nascimento_estimada=subtrair_meses(hoje, 48), idade_aproximada=True, sexo="Macho", raca="Labrador Retrô", porte="Grande",
         pelagem="Curta, preta", peso_kg=28.0, local_resgate="Parque Municipal", data_entrada=dias(-40),
         is_castrado=True, is_microchipado=True, localizacao_baia="Canil 04",
         codigo_identificador="#GP-2026-03", status_operacional=Animal.STATUS_DISPONIVEL,
     )
     mel = _animal(
-        "Mel", idade_estimada="1 ano", sexo="Fêmea", raca="Vira-lata Caramelo", porte="Pequeno",
+        "Mel", data_nascimento_estimada=subtrair_meses(hoje, 12), idade_aproximada=True, sexo="Fêmea", raca="Vira-lata Caramelo", porte="Pequeno",
         pelagem="Curta, caramelo", peso_kg=7.5, local_resgate="Resgate de ninhada", data_entrada=dias(-60),
         is_castrado=True, is_microchipado=True, localizacao_baia="Lar Adotivo",
         codigo_identificador="#GP-2026-04", status_operacional=Animal.STATUS_ADOTADO,
     )
     nina = _animal(
-        "Nina", idade_estimada="3 anos", sexo="Fêmea", raca="Sem Raça Definida (SRD)", porte="Médio",
+        "Nina", data_nascimento_estimada=subtrair_meses(hoje, 36), idade_aproximada=True, sexo="Fêmea", raca="Sem Raça Definida (SRD)", porte="Médio",
         pelagem="Tricolor", peso_kg=12.0, local_resgate="Rodovia BR-277", data_entrada=dias(-25),
         motivo_resgate="Atropelamento com fratura na pata traseira esquerda",
         is_castrado=True, localizacao_baia="Lar temporário - Família Prado",
@@ -198,7 +199,7 @@ def seed_data():
         cuidados_especiais="Pós-operatório ortopédico: repouso e passeios curtos na guia.",
     )
     bento = _animal(
-        "Bento", idade_estimada="11 anos", sexo="Macho", raca="Beagle", porte="Médio",
+        "Bento", data_nascimento_estimada=subtrair_meses(hoje, 132), idade_aproximada=True, sexo="Macho", raca="Beagle", porte="Médio",
         pelagem="Curta, tricolor", peso_kg=13.8, local_resgate="Abandonado em clínica parceira",
         data_entrada=dias(-90), is_castrado=True, is_microchipado=True, is_idoso=True,
         localizacao_baia="Canil 06", codigo_identificador="#GP-2026-06",
@@ -206,7 +207,7 @@ def seed_data():
         cuidados_especiais="Cardiopata leve: evitar exercícios intensos.",
     )
     bob = _animal(
-        "Bob", idade_estimada="13 anos", sexo="Macho", raca="Pastor Alemão", porte="Grande",
+        "Bob", data_nascimento_estimada=subtrair_meses(hoje, 156), idade_aproximada=True, sexo="Macho", raca="Pastor Alemão", porte="Grande",
         pelagem="Longa, preta e castanha", peso_kg=30.5, local_resgate="Chácara no bairro Umbará",
         data_entrada=dias(-120), motivo_resgate="Encontrado acorrentado e desnutrido",
         is_idoso=True, localizacao_baia="Canil 02", codigo_identificador="#GP-2026-07",

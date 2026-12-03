@@ -9,7 +9,7 @@ import { Aviso } from "../../components/Estados";
 import { IconeCadeado, IconeCoracao } from "../../components/Icones";
 import { useAvisos } from "../../contexts/AvisosContext";
 import { formatarData, hojeISO } from "../../utils/datas";
-import { exibirCpf, exibirTelefone, mensagemErroCpf, mensagemErroTelefone } from "../../utils/mascaras";
+import { exibirCpf, exibirTelefone, limparNome, mensagemErroCpf, mensagemErroTelefone, nomeTemNumero } from "../../utils/mascaras";
 import { podeSerAdotado, rotuloDoStatus } from "../../utils/status";
 import type { PropsDaAba } from "./tipos";
 
@@ -97,6 +97,7 @@ export function AbaAdocao({ ficha, aoAtualizar }: PropsDaAba) {
     evento.preventDefault();
     const novos: Record<string, string> = {};
     if (!form.adotante_nome.trim()) novos.adotante_nome = "Informe o nome de quem adota.";
+    else if (nomeTemNumero(form.adotante_nome)) novos.adotante_nome = "O nome não pode ter números.";
     const erroTel = mensagemErroTelefone(form.adotante_telefone, true);
     if (erroTel) novos.adotante_telefone = erroTel;
     if (!form.data_adocao) novos.data_adocao = "Informe a data da adoção.";
@@ -112,7 +113,7 @@ export function AbaAdocao({ ficha, aoAtualizar }: PropsDaAba) {
     setSalvando(true);
     try {
       await registrarAdocao(animal.id, {
-        adotante_nome: form.adotante_nome.trim(),
+        adotante_nome: limparNome(form.adotante_nome),
         adotante_telefone: form.adotante_telefone,
         data_adocao: form.data_adocao,
         adotante_cpf: form.adotante_cpf || undefined,
@@ -165,7 +166,7 @@ export function AbaAdocao({ ficha, aoAtualizar }: PropsDaAba) {
         aoConfirmar={() => void registrar()}
       >
         <p>
-          <strong>{form.adotante_nome.trim()}</strong>, telefone {exibirTelefone(form.adotante_telefone)}, em {formatarData(form.data_adocao)}.
+          <strong>{limparNome(form.adotante_nome)}</strong>, telefone {exibirTelefone(form.adotante_telefone)}, em {formatarData(form.data_adocao)}.
         </p>
         <p>Depois de confirmar, isto não pode ser desfeito e a ficha de {animal.nome} não poderá mais ser alterada.</p>
       </Confirmacao>
@@ -179,9 +180,9 @@ export function AbaAdocao({ ficha, aoAtualizar }: PropsDaAba) {
         rodape={<Botao onClick={() => setBarrada(false)}>Entendi</Botao>}
       >
         <Aviso tipo="perigo">
-          Não é possível registrar a adoção de {animal.nome} para esta pessoa. Antes de continuar, fale com a administradora do GAPAR.
+          Não é possível registrar a adoção de {animal.nome} para esta pessoa. Antes de continuar, fale com a administração do GAPAR.
         </Aviso>
-        <p className="mt-3 text-tinta-700">Não combine a entrega do animal até a administradora orientar.</p>
+        <p className="mt-3 text-tinta-700">Não combine a entrega do animal até a administração orientar.</p>
       </Dialogo>
     </form>
   );

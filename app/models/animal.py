@@ -6,6 +6,8 @@ from sqlalchemy.orm import validates
 
 from app.extensions import db
 from app.utils.slug import slug_valido
+from app.utils import tempo
+from app.utils.idade import meses_entre, texto_da_idade, valor_e_unidade
 from .base import utcnow, sql_in, proibir_exclusao_fisica
 
 
@@ -68,12 +70,16 @@ class Animal(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     nome = db.Column(db.String(100), nullable=False, index=True)
-    idade_estimada = db.Column(db.String(50), nullable=True)
+    # Correção 1: idade digitada como número + unidade (anos/meses) e guardada como data de
+    # nascimento estimada, para a idade se atualizar sozinha e permitir filtro por faixa etária.
+    data_nascimento_estimada = db.Column(db.Date, nullable=True, index=True)
+    idade_aproximada = db.Column(db.Boolean, default=False, nullable=False)
     sexo = db.Column(db.String(10), nullable=False) # 'Macho' ou 'Fêmea'
     raca = db.Column(db.String(100), default="Sem Raça Definida (SRD)", nullable=False)
     porte = db.Column(db.String(20), nullable=False) # 'Pequeno', 'Médio', 'Grande'
     pelagem = db.Column(db.String(50), nullable=True)
-    peso_kg = db.Column(db.Float, nullable=True)
+    # Correção 2: peso com até duas casas decimais (DECIMAL(5,2)); a API devolve número comum.
+    peso_kg = db.Column(db.Numeric(5, 2, asdecimal=False), nullable=True)
     
     # Foto com compressão otimizada (RF06, RNF02)
     foto_url = db.Column(db.String(255), nullable=True)
@@ -258,11 +264,46 @@ class Animal(db.Model):
         """RN05: Animais adotados ou óbito têm cadastros congelados."""
         return self.status_operacional in (self.STATUS_ADOTADO, self.STATUS_OBITO)
 
+    @property
+    def idade_meses(self):
+        """Idade atual em meses completos, ou None quando não informada."""
+        if not self.data_nascimento_estimada:
+            return None
+        return meses_entre(self.data_nascimento_estimada, tempo.hoje())
+
+    def idade_dict(self):
+        meses = self.idade_meses
+        if meses is None:
+            return {"idade_meses": None, "idade_valor": None, "idade_unidade": None, "idade_texto": None,
+                    "idade_aproximada": self.idade_aproximada, "data_nascimento_estimada": None}
+        valor, unidade = valor_e_unidade(meses)
+        return {
+            "idade_meses": meses,
+            "idade_valor": valor,
+            "idade_unidade": unidade,
+            "idade_texto": texto_da_idade(meses),
+            "idade_aproximada": self.idade_aproximada,
+            "data_nascimento_estimada": self.data_nascimento_estimada.isoformat(),
+        }
+
+    @property
+    def idade_estimada(self):
+        """Texto pronto da idade ("8 meses", "3 anos (aprox.)"), usado pela vitrine pública.
+
+        A coluna de texto livre saiu na migração c0003; o contrato público `AnimalPublico` mantém o
+        nome `idade_estimada` para não mudar a superfície aprovada pelo teste canário.
+        """
+        meses = self.idade_meses
+        if meses is None:
+            return None
+        texto = texto_da_idade(meses)
+        return f"{texto} (aprox.)" if self.idade_aproximada else texto
+
     def to_dict(self):
         return {
             "id": self.id,
             "nome": self.nome,
-            "idade_estimada": self.idade_estimada,
+            **self.idade_dict(),
             "sexo": self.sexo,
             "raca": self.raca,
             "porte": self.porte,

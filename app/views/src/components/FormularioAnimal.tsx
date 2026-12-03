@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { RequerFlag } from "../contexts/FlagsContext";
-import type { DadosAnimal, Porte, Sexo } from "../types";
+import type { Animal, DadosAnimal, Porte, Sexo, UnidadeDeIdade } from "../types";
 import type { ConflitoMicrochip } from "../types/contratos";
+import { erroDaIdade } from "../utils/idade";
+import { mascararInteiro, mascararPeso } from "../utils/mascaras";
 import { limparMicrochip, mascararMicrochip, mensagemErroMicrochip } from "../utils/microchip";
-import { CampoArea, CampoTexto, GrupoDeOpcoes, Interruptor } from "./Campos";
+import { CaixaDeMarcacao, CampoArea, CampoTexto, GrupoDeOpcoes, Interruptor } from "./Campos";
 import { Aviso } from "./Estados";
 
 /** Valores do formulário como texto, do jeito que a pessoa digita. */
@@ -12,7 +14,10 @@ export interface ValoresDoAnimal {
   nome: string;
   sexo: Sexo | "";
   porte: Porte | "";
-  idade_estimada: string;
+  /** Correção 1: idade em número inteiro + unidade, e se é estimada. */
+  idade_valor: string;
+  idade_unidade: UnidadeDeIdade;
+  idade_aproximada: boolean;
   raca: string;
   pelagem: string;
   peso_kg: string;
@@ -34,7 +39,9 @@ export const VALORES_INICIAIS: ValoresDoAnimal = {
   nome: "",
   sexo: "",
   porte: "Médio",
-  idade_estimada: "",
+  idade_valor: "",
+  idade_unidade: "anos",
+  idade_aproximada: false,
   raca: "",
   pelagem: "",
   peso_kg: "",
@@ -50,12 +57,14 @@ export const VALORES_INICIAIS: ValoresDoAnimal = {
   codigo_identificador: "",
 };
 
-export function valoresDoAnimal(animal: DadosAnimal): ValoresDoAnimal {
+export function valoresDoAnimal(animal: Animal): ValoresDoAnimal {
   return {
     nome: animal.nome,
     sexo: animal.sexo,
     porte: animal.porte,
-    idade_estimada: animal.idade_estimada ?? "",
+    idade_valor: animal.idade_valor !== null && animal.idade_valor !== undefined ? String(animal.idade_valor) : "",
+    idade_unidade: animal.idade_unidade ?? "anos",
+    idade_aproximada: Boolean(animal.idade_aproximada),
     raca: animal.raca ?? "",
     pelagem: animal.pelagem ?? "",
     peso_kg: animal.peso_kg !== null && animal.peso_kg !== undefined ? String(animal.peso_kg).replace(".", ",") : "",
@@ -77,9 +86,12 @@ export function validarAnimal(v: ValoresDoAnimal): ErrosDoAnimal {
   if (!v.nome.trim()) erros.nome = "Informe o nome ou um apelido provisório.";
   if (!v.sexo) erros.sexo = "Escolha o sexo.";
   if (!v.porte) erros.porte = "Escolha o porte.";
+  const erroIdade = erroDaIdade(v.idade_valor, v.idade_unidade);
+  if (erroIdade) erros.idade_valor = erroIdade;
   if (v.peso_kg.trim()) {
     const peso = Number(v.peso_kg.replace(",", "."));
-    if (!Number.isFinite(peso) || peso <= 0) erros.peso_kg = "Informe o peso em quilos, por exemplo 12,5.";
+    if (!/^\d{1,3}(,\d{1,2})?$/.test(v.peso_kg.trim()) || !Number.isFinite(peso) || peso <= 0)
+      erros.peso_kg = "Informe o peso em quilos, com uma casa decimal, por exemplo 12,5.";
     else if (peso > 120) erros.peso_kg = "Confira o peso: parece alto demais.";
   }
   const erroChip = mensagemErroMicrochip(v.numero_microchip, false);
@@ -97,7 +109,9 @@ export function dadosDoAnimal(v: ValoresDoAnimal): DadosAnimal {
     nome: v.nome.trim(),
     sexo: v.sexo as Sexo,
     porte: v.porte as Porte,
-    idade_estimada: textoOuNulo(v.idade_estimada),
+    idade_valor: Number(v.idade_valor),
+    idade_unidade: v.idade_unidade,
+    idade_aproximada: v.idade_aproximada,
     raca: textoOuNulo(v.raca),
     pelagem: textoOuNulo(v.pelagem),
     peso_kg: v.peso_kg.trim() ? Number(v.peso_kg.replace(",", ".")) : null,
@@ -118,6 +132,61 @@ interface PropsDoFormulario {
   erros: ErrosDoAnimal;
   aoMudar: <K extends keyof ValoresDoAnimal>(campo: K, valor: ValoresDoAnimal[K]) => void;
   conflitoMicrochip?: ConflitoMicrochip | null;
+}
+
+/** Idade em dois campos lado a lado (número + unidade) e a marcação de idade estimada. */
+function CampoDaIdade({
+  valores,
+  erro,
+  aoMudar,
+}: {
+  valores: ValoresDoAnimal;
+  erro?: string;
+  aoMudar: PropsDoFormulario["aoMudar"];
+}) {
+  const id = "idade-do-animal";
+  return (
+    <fieldset className="col-span-2 min-[400px]:col-span-1" aria-describedby={erro ? `${id}-erro` : undefined}>
+      <legend className="mb-1 block font-bold text-tinta-900">
+        Idade
+        <span className="text-perigo-700" aria-hidden="true">
+          {" "}
+          *
+        </span>
+      </legend>
+      <div className="flex gap-2">
+        <input
+          id={id}
+          aria-label="Idade (número)"
+          aria-required
+          aria-invalid={erro ? true : undefined}
+          inputMode="numeric"
+          pattern="[0-9]*"
+          value={valores.idade_valor}
+          onChange={(e) => aoMudar("idade_valor", mascararInteiro(e.target.value, 2))}
+          placeholder="0"
+          className={`block min-h-12 w-20 rounded-xl border-2 bg-white px-3.5 text-tinta-900 placeholder:text-tinta-500 focus:border-mata-700 focus:outline-none ${
+            erro ? "border-perigo-600" : "border-contorno"
+          }`}
+        />
+        <select
+          aria-label="Unidade da idade"
+          value={valores.idade_unidade}
+          onChange={(e) => aoMudar("idade_unidade", e.target.value as UnidadeDeIdade)}
+          className="block min-h-12 min-w-0 flex-1 rounded-xl border-2 border-contorno bg-white px-3 text-tinta-900 focus:border-mata-700 focus:outline-none"
+        >
+          <option value="anos">Anos</option>
+          <option value="meses">Meses</option>
+        </select>
+      </div>
+      {erro && (
+        <p id={`${id}-erro`} className="mt-1.5 font-semibold text-perigo-700">
+          {erro}
+        </p>
+      )}
+      <CaixaDeMarcacao rotulo="Idade aproximada" marcado={valores.idade_aproximada} aoMudar={(v) => aoMudar("idade_aproximada", v)} />
+    </fieldset>
+  );
 }
 
 /** Campos do cadastro do animal, na ordem do atendimento: o essencial primeiro. */
@@ -165,14 +234,16 @@ export function CamposDoAnimal({ valores, erros, aoMudar, conflitoMicrochip }: P
           ]}
         />
         <div className="grid grid-cols-2 gap-3">
-          <CampoTexto rotulo="Idade aproximada" value={valores.idade_estimada} onChange={(e) => aoMudar("idade_estimada", e.target.value)} placeholder="Ex.: 3 anos" maxLength={50} />
+          <CampoDaIdade valores={valores} erro={erros.idade_valor} aoMudar={aoMudar} />
           <CampoTexto
             rotulo="Peso (kg)"
             inputMode="decimal"
             value={valores.peso_kg}
-            onChange={(e) => aoMudar("peso_kg", e.target.value)}
+            onChange={(e) => aoMudar("peso_kg", mascararPeso(e.target.value))}
             erro={erros.peso_kg}
-            placeholder="Ex.: 12,5"
+            placeholder="0,0"
+            maxLength={5}
+            className="col-span-2 min-[400px]:col-span-1"
           />
           <CampoTexto rotulo="Raça" value={valores.raca} onChange={(e) => aoMudar("raca", e.target.value)} placeholder="Sem raça definida" maxLength={100} />
           <CampoTexto rotulo="Pelagem" value={valores.pelagem} onChange={(e) => aoMudar("pelagem", e.target.value)} placeholder="Ex.: caramelo" maxLength={50} />

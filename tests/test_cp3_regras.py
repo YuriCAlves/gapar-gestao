@@ -67,7 +67,7 @@ def test_nao_ha_rotas_html(client):
 
 def test_rn01_ignora_status_e_data_enviados(vol_client):
     r = vol_client.post("/api/animais", json={
-        "nome": "Toto", "sexo": "Macho", "porte": "Grande",
+        "nome": "Toto", "sexo": "Macho", "porte": "Grande", "idade_valor": 5, "idade_unidade": "anos",
         "status_operacional": "disponível", "data_entrada": "2001-01-01"})
     assert r.status_code == 201
     a = r.get_json()["animal"]
@@ -273,7 +273,7 @@ def test_foto_que_nao_e_imagem_retorna_400(vol_client, app, tmp_path):
 
 def test_cadastro_com_foto_multipart(vol_client, app, tmp_path):
     app.config["UPLOAD_FOLDER"] = str(tmp_path)
-    r = vol_client.post("/api/animais", data={"nome": "Foto", "sexo": "Fêmea", "foto": (_imagem((800, 600)), "f.png")},
+    r = vol_client.post("/api/animais", data={"nome": "Foto", "sexo": "Fêmea", "idade_valor": "1", "idade_unidade": "anos", "foto": (_imagem((800, 600)), "f.png")},
                         content_type="multipart/form-data")
     assert r.status_code == 201 and r.get_json()["animal"]["foto_url"].startswith("/static/uploads/")
 

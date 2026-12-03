@@ -22,7 +22,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = '0003a'
-down_revision = '0002'
+down_revision = 'c0003'  # correções da main (PR #6) entram antes da Fase 0
 branch_labels = None
 depends_on = None
 

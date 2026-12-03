@@ -76,7 +76,7 @@ def _authenticate(email, name, google_id, access_token=None, refresh_token=None)
         )
         return jsonify({
             "error": "Acesso não autorizado",
-            "mensagem": "Seu e-mail não consta na Whitelist de usuárias da GAPAR (RF02, RN12). Solicite liberação à Administradora.",
+            "mensagem": "Seu e-mail não consta na Whitelist da GAPAR (RF02, RN12). Solicite liberação à Administração.",
         }), 403
 
     # RN14: cadastro desativado é rejeitado
@@ -85,7 +85,7 @@ def _authenticate(email, name, google_id, access_token=None, refresh_token=None)
             acao="LOGIN_REJEITADO_USUARIA_INATIVA",
             entidade="Whitelist",
             entidade_id=entry.id,
-            detalhes=f"Tentativa de login de usuária inativa na Whitelist: {email}",
+            detalhes=f"Tentativa de login com acesso inativo na Whitelist: {email}",
         )
         return jsonify({
             "error": "Acesso revogado",
@@ -289,7 +289,7 @@ def dev_login():
         if not entry:
             return jsonify({
                 "error": "Nenhum usuário ativo na Whitelist.",
-                "mensagem": "Cadastre uma usuária na Whitelist ou utilize o comando 'flask seed'.",
+                "mensagem": "Cadastre um e-mail na Whitelist ou utilize o comando 'flask seed'.",
             }), 400
         email = entry.email
 
@@ -307,6 +307,6 @@ def logout():
         acao="LOGOUT",
         entidade="User",
         entidade_id=user_id,
-        detalhes=f"Sessão encerrada pela usuária: {user_email}",
+        detalhes=f"Sessão encerrada por: {user_email}",
     )
     return jsonify({"sucesso": True, "mensagem": "Sessão finalizada com sucesso."}), 200

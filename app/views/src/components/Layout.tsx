@@ -2,6 +2,7 @@ import { Suspense, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { useFlags } from "../contexts/FlagsContext";
+import { rotuloDoPerfil } from "../utils/perfis";
 import type { FlagPublica } from "../types/contratos";
 import { Confirmacao, Dialogo } from "./Dialogo";
 import { Carregando } from "./Estados";
@@ -40,10 +41,6 @@ const ITENS_FUTUROS_GAVETA: ItemDaGaveta[] = [
   { para: "/mapa", rotulo: "Mapa de resgates", descricao: "Origem dos resgates por bairro", icone: <IconeLocal />, flag: "mapa", somenteAdmin: true },
   { para: "/adote", rotulo: "Vitrine pública", descricao: "Ver a página aberta de adoção", icone: <IconePata />, flag: "vitrine" },
 ];
-
-function rotuloDoPerfil(perfil: string): string {
-  return perfil === "Administradora" ? "Administradora" : "Voluntária";
-}
 
 function primeiroNome(nome: string | null, email: string): string {
   const base = nome?.trim() || email.split("@")[0];

@@ -7,7 +7,8 @@ from app.utils import tempo
 from app.services.audit import log_audit_event
 from app.services.lista_sigilosa import procurar as procurar_na_lista_sigilosa
 from app.utils.validation import (
-    ApiError, clean_text, get_payload, model_text, parse_bool, parse_cpf, parse_date, parse_telefone,
+    ApiError, clean_text, column_length, get_payload, model_text, parse_bool, parse_cpf, parse_date, parse_nome_pessoa,
+    parse_telefone,
 )
 
 adoptions_bp = Blueprint("adoptions", __name__, url_prefix="/api/adocoes")
@@ -31,7 +32,8 @@ def register_adoption(animal_id):
 
     data = get_payload()
 
-    adotante_nome = model_text(data, Adoption, "adotante_nome", default="")
+    # Correção 2: nome sem números e sem espaços repetidos
+    adotante_nome = parse_nome_pessoa(data, "adotante_nome", max_len=column_length(Adoption, "adotante_nome")) or ""
     # D2: telefone com DDD e CPF com dígito verificador; gravados só com dígitos
     adotante_telefone = parse_telefone(data.get("adotante_telefone"), "adotante_telefone") or ""
     adotante_cpf = parse_cpf(data.get("adotante_cpf"), "adotante_cpf") or ""
@@ -53,7 +55,7 @@ def register_adoption(animal_id):
     motivo_bloqueio, registro = procurar_na_lista_sigilosa(adotante_nome, adotante_cpf, adotante_telefone)
     if motivo_bloqueio:
         # Sem o nome do interessado: a auditoria é imutável (RN16) e não guarda dado pessoal.
-        # A Administradora chega à pessoa pelo número do registro na lista sigilosa.
+        # A Administração chega à pessoa pelo número do registro na lista sigilosa.
         log_audit_event(
             acao="TENTATIVA_ADOCAO_BLOQUEADA_NAO_APTO",
             entidade="Adoption",
@@ -62,7 +64,7 @@ def register_adoption(animal_id):
                       f"Motivo: {motivo_bloqueio}; registro sigiloso #{registro.id} (RN15)")
         )
         raise ApiError("Adoção não autorizada", 422,
-                       "Não é possível prosseguir com o registro de adoção para este interessado. Por favor, verifique com a Administradora da ONG (RN15).")
+                       "Não é possível prosseguir com o registro de adoção para este interessado. Por favor, verifique com a Administração da ONG (RN15).")
 
     user_id = current_user.id if current_user.is_authenticated else None
 

@@ -24,12 +24,12 @@ import { useAvisos } from "../contexts/AvisosContext";
 import { useCarregar } from "../hooks/useCarregar";
 import type { Perfil, PessoaAutorizada } from "../types";
 import { formatarDataHora } from "../utils/datas";
-import { cpfValido, exibirCpf, exibirTelefone, mensagemErroCpf, mensagemErroTelefone, telefoneValido } from "../utils/mascaras";
+import { cpfValido, exibirCpf, exibirTelefone, limparNome, mensagemErroCpf, mensagemErroTelefone, nomeTemNumero, telefoneValido } from "../utils/mascaras";
 import { limparTextoDoServidor } from "../utils/mensagens";
+import { rotuloDoPerfil } from "../utils/perfis";
 
 type IdDaAba = "pessoas" | "nao-aptos" | "historico";
 
-const rotuloDoPerfil = (p: Perfil) => (p === "Administradora" ? "Administradora" : "Voluntária");
 
 // ---------------------------------------------------------------------------
 // Pessoas autorizadas
@@ -49,7 +49,7 @@ function PessoasAutorizadas() {
     evento.preventDefault();
     const valor = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor)) {
-      setErroEmail("Digite um e-mail válido, por exemplo maria@gmail.com.");
+      setErroEmail("Digite um e-mail válido, por exemplo nome@gmail.com.");
       return;
     }
     setAdicionando(true);
@@ -74,7 +74,7 @@ function PessoasAutorizadas() {
       if (alvo.acao === "perfil") {
         const novo: Perfil = alvo.pessoa.role === "Administradora" ? "Voluntaria" : "Administradora";
         await alterarPerfil(alvo.pessoa.id, novo);
-        avisarSucesso(`${alvo.pessoa.email} agora é ${rotuloDoPerfil(novo)}.`);
+        avisarSucesso(`${alvo.pessoa.email} agora tem o perfil ${rotuloDoPerfil(novo)}.`);
       } else {
         await definirAcesso(alvo.pessoa.id, alvo.acao === "ativar");
         avisarSucesso(alvo.acao === "ativar" ? `Acesso de ${alvo.pessoa.email} reativado.` : `Acesso de ${alvo.pessoa.email} desativado.`);
@@ -93,8 +93,8 @@ function PessoasAutorizadas() {
       <form onSubmit={adicionar} noValidate className="grid gap-3 rounded-cartao bg-white p-4 shadow-cartao sm:grid-cols-[1fr_auto_auto] sm:items-end">
         <CampoTexto rotulo="E-mail Google da pessoa" type="email" inputMode="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} erro={erroEmail} />
         <CampoSelecao rotulo="Perfil" value={perfil} onChange={(e) => setPerfil(e.target.value as Perfil)}>
-          <option value="Voluntaria">Voluntária</option>
-          <option value="Administradora">Administradora</option>
+          <option value="Voluntaria">{rotuloDoPerfil("Voluntaria")}</option>
+          <option value="Administradora">{rotuloDoPerfil("Administradora")}</option>
         </CampoSelecao>
         <Botao type="submit" ocupado={adicionando} icone={<IconeMais />} className={erroEmail ? "sm:mb-9" : ""}>
           Autorizar
@@ -119,16 +119,16 @@ function PessoasAutorizadas() {
                     <Selo cor={p.role === "Administradora" ? "barro" : "mata"}>{rotuloDoPerfil(p.role)}</Selo>
                     <Selo cor={p.is_active ? "ceu" : "pedra"}>{p.is_active ? "Acesso ativo" : "Acesso desativado"}</Selo>
                     {p.is_voce && <Selo cor="lilas">Você</Selo>}
-                    {p.is_admin_inicial && !p.is_voce && <Selo cor="lilas">Responsável principal</Selo>}
+                    {p.is_admin_inicial && !p.is_voce && <Selo cor="lilas">Acesso principal</Selo>}
                   </div>
                 </div>
                 {protegida ? (
-                  <p className="text-tinta-700 sm:max-w-48">{p.is_voce ? "Você não pode alterar o próprio acesso." : "O acesso da responsável principal não pode ser alterado."}</p>
+                  <p className="text-tinta-700 sm:max-w-48">{p.is_voce ? "Você não pode alterar o próprio acesso." : "O acesso principal da administração não pode ser alterado."}</p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
                     {p.is_active && (
                       <Botao variante="secundario" tamanho="compacto" onClick={() => setAlvo({ pessoa: p, acao: "perfil" })}>
-                        Tornar {p.role === "Administradora" ? "voluntária" : "administradora"}
+                        Mudar para {rotuloDoPerfil(p.role === "Administradora" ? "Voluntaria" : "Administradora")}
                       </Botao>
                     )}
                     {p.is_active ? (
@@ -161,8 +161,8 @@ function PessoasAutorizadas() {
         {alvo?.acao === "ativar" && <p>{alvo.pessoa.email} poderá entrar de novo com a conta Google.</p>}
         {alvo?.acao === "perfil" && (
           <p>
-            {alvo.pessoa.email} passará a ser{" "}
-            <strong>{alvo.pessoa.role === "Administradora" ? "Voluntária" : "Administradora"}</strong>
+            {alvo.pessoa.email} passará para o perfil{" "}
+            <strong>{rotuloDoPerfil(alvo.pessoa.role === "Administradora" ? "Voluntaria" : "Administradora")}</strong>
             {alvo.pessoa.role === "Administradora" ? " e deixará de ver esta área de gestão." : " e terá acesso a esta área de gestão, incluindo a lista sigilosa."}
           </p>
         )}
@@ -229,6 +229,7 @@ function NaoAptos() {
     evento.preventDefault();
     const novos: Record<string, string> = {};
     if (!form.nome.trim()) novos.nome = "Informe o nome completo.";
+    else if (nomeTemNumero(form.nome)) novos.nome = "O nome não pode ter números.";
     if (!form.motivo_impedimento.trim()) novos.motivo_impedimento = "Descreva o motivo.";
     const erroCpf = mensagemErroCpf(form.cpf, false);
     if (erroCpf) novos.cpf = erroCpf;
@@ -240,7 +241,7 @@ function NaoAptos() {
     setErroGeral(null);
     try {
       await cadastrarNaoApto({
-        nome: form.nome.trim(),
+        nome: limparNome(form.nome),
         motivo_impedimento: form.motivo_impedimento.trim(),
         cpf: form.cpf || undefined,
         telefone: form.telefone || undefined,
@@ -270,7 +271,7 @@ function NaoAptos() {
   return (
     <div className="space-y-4">
       <Aviso tipo="preservado" titulo="Informação sigilosa">
-        Só a administradora vê esta lista. Quando alguém daqui tenta adotar, o sistema bloqueia a adoção sem mostrar o motivo para a voluntária.
+        Só a administração vê esta lista. Quando alguém daqui tenta adotar, o sistema bloqueia a adoção sem mostrar o motivo para quem está registrando.
       </Aviso>
 
       <div className="space-y-3">
@@ -351,7 +352,7 @@ function NaoAptos() {
                   {[cpfFormatado && `CPF ${cpfFormatado}`, telFormatado && `Tel. ${telFormatado}`].filter(Boolean).join(" · ") || "Sem CPF ou telefone"}
                 </p>
                 <p className="mt-1 break-words whitespace-pre-line">{p.motivo_impedimento}</p>
-                <p className="mt-1 text-tinta-700">Incluída em {formatarDataHora(p.created_at)}</p>
+                <p className="mt-1 text-tinta-700">Registro de {formatarDataHora(p.created_at)}</p>
               </li>
             );
           })}
@@ -433,7 +434,7 @@ const ROTULOS_DE_CADASTRO: Record<string, string> = {
   MedicationLog: "Dose",
   Adoption: "Adoção",
   Whitelist: "Pessoas autorizadas",
-  User: "Usuária",
+  User: "Acesso",
   NonEligiblePerson: "Lista sigilosa",
   Announcement: "Aviso",
 };
@@ -543,7 +544,7 @@ export default function AdminPage() {
   return (
     <div className="mx-auto max-w-4xl">
       <h1 className="text-2xl sm:text-3xl">Gestão</h1>
-      <p className="mt-0.5 mb-4 text-tinta-700">Área exclusiva da administradora.</p>
+      <p className="mt-0.5 mb-4 text-tinta-700">Área exclusiva da administração.</p>
       <Abas
         prefixo="admin"
         rotulo="Gestão"
